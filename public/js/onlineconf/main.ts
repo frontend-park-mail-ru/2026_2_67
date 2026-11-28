@@ -62,12 +62,25 @@ async function loadEntries(): Promise<Entry[]> {
 function display(entry: Entry): string {
   return 'valueType' in entry ? JSON.stringify(entry.value) : `${entry.enabled ? 'Включён' : 'Выключен'} · ${entry.rolloutPercent}%`;
 }
+function formatDate(value: string): string {
+  if (!value) return '—';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '—';
+  return date.toLocaleString('ru-RU', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  });
+}
 function historyView(item: HistoryEntry): object {
   const before = item.oldValue && typeof item.oldValue === 'object' ? item.oldValue as Record<string, unknown> : {};
   const after = item.newValue && typeof item.newValue === 'object' ? item.newValue as Record<string, unknown> : {};
   const labels: Record<string, string> = { key: 'Ключ', scope: 'Scope', description: 'Описание', valueType: 'Тип значения',
     value: 'Значение', enabled: 'Состояние', rolloutPercent: 'Раскатка', whitelist: 'Whitelist', blacklist: 'Blacklist' };
-  return { ...item, changes: Object.entries(labels).filter(([field]) => JSON.stringify(before[field]) !== JSON.stringify(after[field]))
+  return { ...item, date: formatDate(item.createdAt), changes: Object.entries(labels).filter(([field]) => JSON.stringify(before[field]) !== JSON.stringify(after[field]))
     .map(([field, label]) => ({ label, before: JSON.stringify(before[field]) ?? '—', after: JSON.stringify(after[field]) ?? '—' })) };
 }
 function applyFilters(): void {
@@ -107,6 +120,8 @@ async function render(): Promise<void> {
       if (current !== version) return;
       screen().innerHTML = templates.editor({
         demo, suffix: suffix(), entry, editing: Boolean(selected), isConfig,
+        createdDate: formatDate(entry.createdAt),
+        updatedDate: formatDate(entry.updatedAt),
         kindLabel: isConfig ? 'Config' : 'Feature Flag',
         types: (['string', 'number', 'boolean', 'array', 'json'] as ValueType[]).map((name) => ({ name, selected: isConfig && entry.valueType === name })),
         valueText: isConfig ? JSON.stringify(entry.value, null, 2) : '',

@@ -28,10 +28,10 @@
     {{#if editing}}<aside id="details" class="panel" aria-label="Сведения о сохранённом ключе">
       <div class="tabs" role="tablist" aria-label="Данные ключа"><button type="button" role="tab" aria-selected="true" aria-controls="info">Информация</button><button type="button" role="tab" aria-selected="false" aria-controls="history">История</button></div>
       <section id="info" role="tabpanel"><dl id="facts">
-        <dt>ID ключа</dt><dd>{{entry.id}}</dd><dt>Создан</dt><dd>{{entry.createdAt}}</dd><dt>Обновлён</dt><dd>{{entry.updatedAt}}</dd><dt>Описание</dt><dd>{{entry.description}}</dd><dt>Тип</dt><dd>{{kindLabel}}</dd><dt>Scope</dt><dd>{{entry.scope}}</dd>
+        <dt>ID ключа</dt><dd>{{entry.id}}</dd><dt>Создан</dt><dd>{{createdDate}}</dd><dt>Обновлён</dt><dd>{{updatedDate}}</dd><dt>Описание</dt><dd>{{entry.description}}</dd><dt>Тип</dt><dd>{{kindLabel}}</dd><dt>Scope</dt><dd>{{entry.scope}}</dd>
       </dl>{{#unless isConfig}}<form id="evaluate" data-evaluate><label>ID пользователя<input name="userId" type="number" min="1" step="1" required></label><button type="submit">Проверить раскатку на пользователя</button><output aria-live="polite"></output></form>{{/unless}}</section>
       <section id="history" role="tabpanel" hidden>
-        {{#each history}}<article><small>{{createdAt}} · ID {{changedBy}}</small><h3>{{action}}</h3>{{#each changes}}<p>{{label}}: {{before}} → {{after}}</p>{{/each}}</article>{{else}}<p>История для этого ключа пока недоступна.</p>{{/each}}
+        {{#each history}}<article><small>{{date}} · ID {{changedBy}}</small><h3>{{action}}</h3>{{#each changes}}<p>{{label}}: {{before}} → {{after}}</p>{{/each}}</article>{{else}}<p>История для этого ключа пока недоступна.</p>{{/each}}
       </section>
     </aside>{{/if}}
   </div>
