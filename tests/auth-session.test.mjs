@@ -7,7 +7,7 @@ globalThis.localStorage = dom.window.localStorage;
 globalThis.sessionStorage = dom.window.sessionStorage;
 localStorage.setItem('accessToken', 'legacy-token');
 sessionStorage.setItem('accessToken', 'legacy-token');
-const { login, logout, restoreSession, authorizedFetch, getCurrentUser, loadCurrentUser } = await import('../public/js/shared/auth.ts');
+const { login, logout, restoreSession, restoreAccessToken, authorizedFetch, getCurrentUser, loadCurrentUser } = await import('../public/js/shared/auth.ts');
 const token = (seconds) => `x.${Buffer.from(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + seconds, UserID: 42 })).toString('base64url')}.x`;
 let refreshes = 0;
 let logouts = 0;
@@ -103,4 +103,18 @@ test('profile survives a 401 followed by a successful refresh', async () => {
   await login('buyer@example.com', 'password');
   assert.equal((await loadCurrentUser()).name, 'Buyer');
   assert.equal(refreshed, 1);
+});
+
+test('admin session restores without a buyer profile', async () => {
+  await logout();
+  let profileRequests = 0;
+  globalThis.fetch = async (url) => {
+    const path = String(url);
+    if (path.endsWith('/auth/refresh')) return Response.json({ accessToken: token(60) });
+    if (path.endsWith('/profile')) { profileRequests += 1; return new Response(null, { status: 404 }); }
+    return new Response(null, { status: 200 });
+  };
+  assert.equal(await restoreAccessToken(), true);
+  assert.equal(getCurrentUser()?.userId, '42');
+  assert.equal(profileRequests, 0);
 });

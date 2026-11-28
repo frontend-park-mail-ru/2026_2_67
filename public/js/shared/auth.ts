@@ -234,6 +234,11 @@ export async function restoreSession(): Promise<UserProfile | null> {
   }
 }
 
+/** Restores the access token without loading the buyer profile. */
+export function restoreAccessToken(): Promise<boolean> {
+  return refreshOnce();
+}
+
 async function submitCredentials(endpoint: 'login' | 'register', payload: Credentials): Promise<AuthResult> {
   refreshController?.abort();
   sessionGeneration += 1;

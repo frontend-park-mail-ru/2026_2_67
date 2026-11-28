@@ -1,7 +1,12 @@
-import { restoreSession } from '../shared/auth.js';
 import { renderAuthPage } from '../shared/forms/render-auth-page.js';
 import { validateLogin } from '../shared/forms/validation.js';
 import { ApiError, onlineConfApi } from './api.js';
+
+export function accessError(error: unknown): string {
+  return error instanceof ApiError && error.status === 403 ? 'У этого аккаунта нет прав администратора OnlineConf.'
+    : error instanceof ApiError && error.status === 401 ? 'Сессия завершилась. Войдите снова.'
+      : 'Не удалось проверить права доступа.';
+}
 
 export async function startLogin(host: HTMLElement, onAuthorized: () => void): Promise<void> {
   const message = host.querySelector<HTMLElement>('[data-access-error]');
@@ -19,13 +24,9 @@ export async function startLogin(host: HTMLElement, onAuthorized: () => void): P
       await onlineConfApi.me();
       onAuthorized();
     } catch (error) {
-      message!.textContent = error instanceof ApiError && error.status === 403 ? 'У этого аккаунта нет прав администратора OnlineConf.'
-        : error instanceof ApiError && error.status === 401 ? 'Сессия завершилась. Войдите снова.'
-          : 'Не удалось проверить права доступа.';
+      message!.textContent = accessError(error);
     } finally { fields!.inert = false; }
   }
 
-  fields.inert = true;
-  try { if (await restoreSession()) await checkAccess(); }
-  finally { fields.inert = false; fields.removeAttribute('aria-busy'); }
+  fields.removeAttribute('aria-busy');
 }

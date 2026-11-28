@@ -1,7 +1,8 @@
 import Handlebars from 'handlebars';
+import { restoreAccessToken } from '../shared/auth.js';
 import { onlineConfApi, type Config, type Entry, type FeatureFlag, type FlagInput, type HistoryEntry, type Kind, type ValueType } from './api.js';
 import { demoApi, draft } from './demo-api.js';
-import { startLogin } from './login.js';
+import { accessError, startLogin } from './login.js';
 import { parseIds, validateConfig, validateFlag, validateValue } from './validate.js';
 
 const app = document.querySelector<HTMLElement>('#onlineconf-app');
@@ -255,9 +256,26 @@ app.addEventListener('submit', async (event) => {
 });
 window.addEventListener('popstate', () => { void render(); });
 
+async function start(): Promise<void> {
+  if (demo) { await render(); return; }
+  app!.innerHTML = '<p role="status">Проверяем доступ…</p>';
+  try {
+    if (await restoreAccessToken()) {
+      await onlineConfApi.me();
+      authorized = true;
+      await render();
+      return;
+    }
+  } catch (error) {
+    showLogin(accessError(error));
+    return;
+  }
+  showLogin();
+}
+
 void Promise.all(templateNames.map(async (name) => {
   const response = await fetch(`/onlineconf/templates/${name}.hbs`);
   if (!response.ok) throw new Error(`Не удалось загрузить шаблон ${name}.`);
   templates[name] = Handlebars.compile(await response.text());
-})).then(() => { if (demo) void render(); else showLogin(); })
+})).then(() => { void start(); })
   .catch((error: unknown) => { app!.textContent = errorText(error); });
