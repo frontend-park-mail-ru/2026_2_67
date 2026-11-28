@@ -34,13 +34,14 @@ const server = createServer((request, response) => {
   }
 
   if (pathname.startsWith('/api/') || pathname.startsWith('/media/')) {
-    if (pathname.startsWith('/api/v1/onlineconf/') && !onlineConfUrl) {
+    const isOnlineConf = pathname === '/api/v1/onlineconf' || pathname.startsWith('/api/v1/onlineconf/');
+    if (isOnlineConf && !onlineConfUrl) {
       response.writeHead(503, { 'Content-Type': 'application/json; charset=utf-8' });
       response.end(JSON.stringify({ errMessage: 'Не задан адрес сервиса OnlineConf (ONLINECONF_URL).' }));
       return;
     }
     let target = backendUrl;
-    if (pathname.startsWith('/api/v1/onlineconf/')) {
+    if (isOnlineConf) {
       target = onlineConfUrl;
     } else if (pathname.startsWith('/media/')) {
       target = 'http://localhost:8090';
