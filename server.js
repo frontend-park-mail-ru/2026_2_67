@@ -9,7 +9,7 @@ const staticRoot = process.argv.includes('--dist') ? 'dist' : 'public';
 const publicDirectory = resolve(staticRoot);
 const faviconPath = resolve(publicDirectory, staticRoot === 'dist' ? 'favicon.ico' : 'images/favicon.ico');
 const backendUrl = 'http://localhost:8080';
-const onlineConfUrl = process.env.ONLINECONF_URL;
+const onlineConfUrl = process.env.ONLINECONF_URL || 'http://localhost:8025';
 const frontendRoutes = new Set(['/', '/login', '/signup', '/profile', '/cart', '/checkout', '/orders']);
 const contentTypes = {
   '.css': 'text/css; charset=utf-8',
@@ -35,11 +35,6 @@ const server = createServer((request, response) => {
 
   if (pathname.startsWith('/api/') || pathname.startsWith('/media/')) {
     const isOnlineConf = pathname === '/api/v1/onlineconf' || pathname.startsWith('/api/v1/onlineconf/');
-    if (isOnlineConf && !onlineConfUrl) {
-      response.writeHead(503, { 'Content-Type': 'application/json; charset=utf-8' });
-      response.end(JSON.stringify({ errMessage: 'Не задан адрес сервиса OnlineConf (ONLINECONF_URL).' }));
-      return;
-    }
     let target = backendUrl;
     if (isOnlineConf) {
       target = onlineConfUrl;
