@@ -24,7 +24,7 @@ jobs:
 
             PROJECT_DIR="${{ secrets.PROJECT_PATH }}" 
             export PORT=80
-            export ONLINECONF_URL=http://127.0.0.1:8081
+            export ONLINECONF_URL=http://127.0.0.1:8025
             LOG_FILE="frontend.log"
             BRANCH="dev"
 
