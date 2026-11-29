@@ -19,21 +19,23 @@
       <div class="product-page__no-photo" role="img" aria-label="Фото товара отсутствует">Фото отсутствует</div>
     {{/if}}
   </section>
-  <section class="product-page__information" aria-labelledby="product-title">
-    <h1 id="product-title">{{title}}</h1>
-    {{#if sellerName}}<p class="product-page__seller">Продавец: <strong>{{sellerName}}</strong></p>{{/if}}
-    {{#if category}}<p class="product-page__category">Категория: {{category}}</p>{{/if}}
-    <div class="product-page__description"><h2>Описание товара</h2><p>{{#if description}}{{description}}{{else}}Описание пока не добавлено{{/if}}</p></div>
-  </section>
-  <aside class="product-page__purchase" aria-label="Покупка товара">
-    <div class="product-page__price" aria-live="polite">
-      <div><span>{{price}}</span></div>
-      {{#if oldPrice}}<div class="product-page__price-details"><del class="product-card__old-price">{{oldPrice}}</del><span class="product-page__discount">−{{discountPercent}}%</span></div>{{/if}}
-    </div>
-    <div class="product-card__cart-actions" data-product-cart data-product-id="{{id}}"></div>
-    <p class="product-page__message" data-detail-message role="status"></p>
-    <button type="button" class="product-page__retry" data-detail-retry hidden>Повторить загрузку корзины</button>
-  </aside>
+  <div class="product-page__details">
+    <section class="product-page__information" aria-labelledby="product-title">
+      <h1 id="product-title">{{title}}</h1>
+      {{#if sellerName}}<p class="product-page__seller">Продавец: <strong>{{sellerName}}</strong></p>{{/if}}
+      {{#if category}}<p class="product-page__category">Категория: {{category}}</p>{{/if}}
+      <div class="product-page__description"><h2>Описание товара</h2><p>{{#if description}}{{description}}{{else}}Описание пока не добавлено{{/if}}</p></div>
+    </section>
+    <aside class="product-page__purchase" aria-label="Покупка товара">
+      <div class="product-page__price" aria-live="polite">
+        <div><span>{{price}}</span></div>
+        {{#if oldPrice}}<div class="product-page__price-details"><del class="product-card__old-price">{{oldPrice}}</del><span class="product-page__discount">−{{discountPercent}}%</span></div>{{/if}}
+      </div>
+      <div class="product-card__cart-actions" data-product-cart data-product-id="{{id}}"></div>
+      <p class="product-page__message" data-detail-message role="status"></p>
+      <button type="button" class="product-page__retry" data-detail-retry hidden>Повторить загрузку корзины</button>
+    </aside>
+  </div>
 </div>
 <div data-product-reviews>{{> productReviews}}</div>
 <dialog class="profile-edit-dialog review-dialog" aria-labelledby="review-title">
