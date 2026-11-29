@@ -41,6 +41,7 @@
   height: 40px;
   border: 1px solid var(--vm-border);
   background: var(--vm-surface);
+  color: var(--vm-text);
   transform: translateY(-50%);
 }
 .product-page__gallery-prev { left: 12px; }
