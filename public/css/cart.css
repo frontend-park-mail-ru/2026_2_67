@@ -520,10 +520,39 @@
 }
 
 .cart-login-dialog {
-  width: min(440px, calc(100vw - 32px));
+  width: min(480px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+}
+.cart-login-dialog .profile-edit-dialog__content {
+  height: auto;
+}
+.cart-login-dialog .profile-edit-dialog__heading {
+  align-items: flex-start;
+}
+.cart-login-dialog .profile-edit-dialog__content > p {
+  margin: 16px 0 0;
+  color: var(--vm-muted);
+  line-height: 1.5;
 }
 .cart-login-dialog .profile-edit-dialog__footer a {
   display: grid;
   place-items: center;
+  flex: 1;
+  min-width: 0;
+  min-height: 40px;
+  padding: 8px 16px;
+  border: 1px solid var(--vm-border);
+  border-radius: var(--button-radius);
+  text-align: center;
+  overflow-wrap: anywhere;
   text-decoration: none;
+}
+.cart-login-dialog .profile-edit-dialog__footer a:hover {
+  opacity: .85;
+}
+@media (max-width: 400px) {
+  .cart-login-dialog .profile-edit-dialog__footer {
+    flex-direction: column;
+  }
 }
