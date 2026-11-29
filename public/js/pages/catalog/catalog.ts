@@ -108,7 +108,7 @@ async function loadProducts(page: HTMLElement, category: string | null, seller: 
 export function renderCatalogPage(app: HTMLElement, sortBy = 'new'): void {
   const searchParams = new window.URLSearchParams(window.location.search);
   const savedSort = searchParams.get('sortBy');
-  if (savedSort && ['new', 'buy-count', 'asc-price', 'desc-price', 'desc-rating'].includes(savedSort)) sortBy = savedSort;
+  if (savedSort && ['new', 'buy-count', 'asc-price', 'desc-price', 'desc-rating', 'asc-rating'].includes(savedSort)) sortBy = savedSort;
   const selectedCategories = searchParams.getAll('category').filter(Boolean);
   const category = selectedCategories.length === 1 ? selectedCategories[0] : null;
   const seller = searchParams.get('seller')?.trim() || null;
