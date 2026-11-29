@@ -518,3 +518,12 @@
     height: 64px;
   }
 }
+
+.cart-login-dialog {
+  width: min(440px, calc(100vw - 32px));
+}
+.cart-login-dialog .profile-edit-dialog__footer a {
+  display: grid;
+  place-items: center;
+  text-decoration: none;
+}

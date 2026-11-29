@@ -435,11 +435,23 @@ export function initCart(page: Element, userId: string | undefined, onCartChange
   }
 
   function openGuestCartPanel(): void {
-    cartPanel.innerHTML = cartTemplate({ isGuest: true });
-    cartPanel.style.width = 'min(348px, calc(100vw - 32px))';
-    cartPanel.style.height = '222px';
-    cartPanel.hidden = false;
-    cartButton.setAttribute('aria-expanded', 'true');
+    let dialog = page.querySelector<HTMLDialogElement>('.cart-login-dialog');
+    if (!dialog) {
+      dialog = document.createElement('dialog');
+      dialog.className = 'profile-edit-dialog cart-login-dialog';
+      dialog.setAttribute('aria-labelledby', 'cart-login-title');
+      dialog.innerHTML = cartTemplate({ isGuest: true });
+      page.append(dialog);
+      dialog.querySelector('[data-close-cart-login]')?.addEventListener('click', () => dialog?.close());
+      dialog.addEventListener('click', (event) => {
+        if (event.target !== dialog) return;
+        const bounds = dialog!.getBoundingClientRect();
+        const outside = event.clientX < bounds.left || event.clientX > bounds.right
+          || event.clientY < bounds.top || event.clientY > bounds.bottom;
+        if (outside) dialog?.close();
+      });
+    }
+    if (!dialog.open) dialog.showModal();
   }
 
   function handleCartButtonClick(event: Event): void {
@@ -461,6 +473,7 @@ export function initCart(page: Element, userId: string | undefined, onCartChange
   }
 
   function handleOutsideClick(event: Event): void {
+    if (event.target instanceof Element && event.target.closest('.product-card__add-to-cart')) return;
     if (!cartPanel.hidden && (!(event.target instanceof Node) || !cartPanel.contains(event.target))) {
       cartPanel.hidden = true;
       cartButton.setAttribute('aria-expanded', 'false');
