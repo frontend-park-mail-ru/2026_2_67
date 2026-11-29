@@ -2184,7 +2184,7 @@ a:focus-visible, button:focus-visible {
     justify-content: center;
   }
 }
-@media (min-width: 231px) and (max-width: 600px) {
+@media (min-width: 301px) and (max-width: 600px) {
   .catalog-page__grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px 8px;
@@ -2201,13 +2201,7 @@ a:focus-visible, button:focus-visible {
   }
   .catalog-page__grid .product-card__add-to-cart { padding-inline: 4px; font-size: 14px; }
 }
-@media (min-width: 231px) and (max-width: 300px) {
-  .catalog-page__grid .product-card__add-to-cart { font-size: 12px; }
-  .catalog-page__grid .product-card__quantity-control { gap: 2px; padding-inline: 2px; }
-  .catalog-page__grid .product-card__decrease,
-  .catalog-page__grid .product-card__increase { width: 24px; }
-}
-@media (max-width: 230px) {
+@media (max-width: 300px) {
   .catalog-page__grid { grid-template-columns: minmax(0, 1fr); }
 }
 .visually-hidden {
