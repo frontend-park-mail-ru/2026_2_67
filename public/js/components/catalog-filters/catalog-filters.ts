@@ -17,9 +17,8 @@ export function initCatalogFilters(page: HTMLElement, category: string | null, s
     || !minRange || !maxRange || !track || !error || !sellers || !toggle || !categoryList || !categoryToggle) throw new Error('Не найдены фильтры каталога.');
 
   const visibleCount = 6;
-  function addOption(list: HTMLElement, name: string, value: string, checked: boolean, index: number, extra: string, limit = visibleCount): void {
+  function addOption(list: HTMLElement, name: string, value: string, checked: boolean): void {
     const label = document.createElement('label');
-    if (index >= limit && !checked) { label.dataset[extra] = ''; label.hidden = true; }
     const checkbox = document.createElement('input');
     checkbox.type = 'checkbox';
     checkbox.name = name;
@@ -29,8 +28,23 @@ export function initCatalogFilters(page: HTMLElement, category: string | null, s
     list.append(label);
   }
 
-  function addToggle(button: HTMLButtonElement, list: HTMLElement, extra: string): void {
+  function addToggle(button: HTMLButtonElement, list: HTMLElement, extra: string): () => void {
     let expanded = false;
+    const update = () => {
+      expanded = false;
+      const rows = [...list.querySelectorAll<HTMLElement>('label')];
+      const selected = rows.filter((row) => row.querySelector<HTMLInputElement>('input')?.checked);
+      list.prepend(...selected);
+      [...list.querySelectorAll<HTMLElement>('label')].forEach((row, index) => {
+        const hidden = selected.length > 0
+          ? !row.querySelector<HTMLInputElement>('input')?.checked
+          : index >= visibleCount;
+        row.toggleAttribute(`data-${extra}`, hidden);
+        row.hidden = hidden;
+      });
+      button.hidden = !list.querySelector(`[data-${extra}]`);
+      button.textContent = 'Показать ещё';
+    };
     button.addEventListener('click', () => {
       expanded = !expanded;
       list.querySelectorAll<HTMLElement>(`[data-${extra}]`).forEach((row) => {
@@ -38,9 +52,10 @@ export function initCatalogFilters(page: HTMLElement, category: string | null, s
       });
       button.textContent = expanded ? 'Скрыть' : 'Показать ещё';
     });
+    return update;
   }
-  addToggle(toggle, sellers, 'extra-seller');
-  addToggle(categoryToggle, categoryList, 'extra-category');
+  const updateSellers = addToggle(toggle, sellers, 'extra-seller');
+  const updateCategories = addToggle(categoryToggle, categoryList, 'extra-category');
 
   const ratingMin = form.querySelector<HTMLInputElement>('[name="ratingMin"]');
   const ratingMax = form.querySelector<HTMLInputElement>('[name="ratingMax"]');
@@ -75,15 +90,18 @@ export function initCatalogFilters(page: HTMLElement, category: string | null, s
   }
   updateRating();
 
-  if (category) addOption(categoryList, 'category', category, true, 0, 'extraCategory');
+  if (category) {
+    addOption(categoryList, 'category', category, true);
+    updateCategories();
+  }
   else categoryList.textContent = 'Загрузка категорий…';
   getCategories(query).then((categories) => {
     if (!page.isConnected) return;
     if (!category) categoryList.textContent = '';
     const others = categories.filter((item) => item.category !== category);
-    others.forEach((item, index) => addOption(categoryList, 'category', item.category,
-      initial.getAll('category').includes(item.category), index + (category ? 1 : 0), 'extraCategory', category ? 1 : visibleCount));
-    categoryToggle.hidden = others.length <= (category ? 0 : visibleCount);
+    others.forEach((item) => addOption(categoryList, 'category', item.category,
+      initial.getAll('category').includes(item.category)));
+    updateCategories();
   }).catch(() => {
     if (page.isConnected && !category) categoryList.textContent = 'Не удалось загрузить категории.';
   });
@@ -143,6 +161,8 @@ export function initCatalogFilters(page: HTMLElement, category: string | null, s
     form.querySelectorAll<HTMLInputElement>('input[name=category]:checked, input[name=seller]:checked').forEach((input) => {
       filters.append(input.name, input.value);
     });
+    updateCategories();
+    updateSellers();
     onApply(filters);
   });
   form.addEventListener('reset', () => {
@@ -155,11 +175,15 @@ export function initCatalogFilters(page: HTMLElement, category: string | null, s
         input.checked = (input.name === 'category' && input.value === category)
           || (input.name === 'seller' && input.value === seller);
       });
+      updateCategories(); updateSellers();
       updateRating(); syncRange(min, minRange); syncRange(max, maxRange);
     });
   });
 
-  if (seller) addOption(sellers, 'seller', seller, true, 0, 'extraSeller');
+  if (seller) {
+    addOption(sellers, 'seller', seller, true);
+    updateSellers();
+  }
   if (seller) sellers.addEventListener('change', (event) => {
     if (!(event.target instanceof HTMLInputElement) || !event.target.checked) return;
     sellers.querySelectorAll<HTMLInputElement>('input').forEach((input) => {
@@ -186,9 +210,9 @@ export function initCatalogFilters(page: HTMLElement, category: string | null, s
       }
       if (!page.isConnected) return;
       const others = found.filter((item) => item.name !== seller);
-      others.forEach((item, index) => addOption(sellers, 'seller', item.name,
-        initial.getAll('seller').includes(item.name), index + (seller ? 1 : 0), 'extraSeller', seller ? 1 : visibleCount));
-      toggle.hidden = others.length <= (seller ? 0 : visibleCount);
+      others.forEach((item) => addOption(sellers, 'seller', item.name,
+        initial.getAll('seller').includes(item.name)));
+      updateSellers();
     } catch {
       if (page.isConnected && !seller) sellers.textContent = 'Не удалось загрузить продавцов.';
     }

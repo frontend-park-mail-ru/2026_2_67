@@ -18,6 +18,16 @@
   display: none;
 }
 
+@media (max-width: 900px) {
+  .site-header__cart-panel {
+    position: fixed;
+    top: auto;
+    right: 12px;
+    bottom: var(--mobile-nav-height);
+    height: min(680px, calc(100dvh - 74px - var(--mobile-nav-height)));
+  }
+}
+
 .site-header__icon--cart[aria-expanded="true"] {
   background: var(--vm-subtle);
 }

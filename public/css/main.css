@@ -607,6 +607,12 @@ a:focus-visible, button:focus-visible {
   background: var(--vm-warm);
 }
 @media (max-width: 900px) {
+  :root {
+    --mobile-nav-height: calc(56px + env(safe-area-inset-bottom));
+  }
+  .page {
+    padding-bottom: var(--mobile-nav-height);
+  }
   .site-header__inner {
     display: grid;
     grid-template-columns: auto 44px minmax(0, 1fr);
@@ -639,15 +645,29 @@ a:focus-visible, button:focus-visible {
     grid-row: 1;
   }
   .site-header__nav {
-    grid-column: 1 / -1;
-    grid-row: 2;
-    justify-content: flex-end;
-    margin-left: 0;
-    gap: 4px;
-    flex-wrap: nowrap;
+    position: fixed;
+    z-index: 3;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    justify-items: center;
+    min-height: var(--mobile-nav-height);
+    padding: 6px 12px calc(6px + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--vm-border);
+    background: var(--vm-surface);
+    box-shadow: 0 -3px 10px color-mix(in srgb, var(--vm-shadow) 6%, transparent);
   }
   .site-header__profile-wrap {
-    gap: 4px;
+    display: contents;
+  }
+  .site-header__nav :is(.theme-toggle, .site-header__icon) {
+    max-width: 100%;
+  }
+  .site-header__catalog-menu {
+    max-height: calc(100dvh - 74px - var(--mobile-nav-height));
   }
   .site-header__icon {
     width: 52px;
