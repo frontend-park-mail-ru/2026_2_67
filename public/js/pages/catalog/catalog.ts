@@ -22,13 +22,14 @@ interface SavedCatalog {
   nextCursor: string;
   seenCursors: string[];
   maxPrice: number | null;
+  minPrice: number | null;
   productId: string;
   cardTop: number;
 }
 
 let savedCatalog: SavedCatalog | undefined;
 
-type ProductsCallback = (products: ProductCard[], cursor: string, maxPrice: number | null) => void;
+type ProductsCallback = (products: ProductCard[], cursor: string, minPrice: number | null, maxPrice: number | null) => void;
 
 function requireHTMLElement(parent: Element, selector: string): HTMLElement {
   const element = parent.querySelector(selector);
@@ -91,7 +92,9 @@ async function loadProducts(page: HTMLElement, category: string | null, seller: 
     if (typeof next !== 'string') throw new Error('Products response has an invalid cursor.');
     const maxPrice = 'priceResultMax' in result && typeof result.priceResultMax === 'number'
       && Number.isFinite(result.priceResultMax) && result.priceResultMax >= 0 ? result.priceResultMax : null;
-    onProducts(apiProducts.map((product) => mapApiProduct(product as ApiProduct)), next, maxPrice);
+    const minPrice = 'priceResultMin' in result && typeof result.priceResultMin === 'number'
+      && Number.isFinite(result.priceResultMin) && result.priceResultMin >= 0 ? result.priceResultMin : null;
+    onProducts(apiProducts.map((product) => mapApiProduct(product as ApiProduct)), next, minPrice, maxPrice);
     return true;
   } catch {
     return false;
@@ -110,6 +113,7 @@ export function renderCatalogPage(app: HTMLElement, sortBy = 'new'): void {
   const category = selectedCategories.length === 1 ? selectedCategories[0] : null;
   const seller = searchParams.get('seller')?.trim() || null;
   const query = searchParams.get('query')?.trim() ?? '';
+  const selectedSeller = !query && !category ? seller : null;
   const advancedCatalog = Boolean(selectedCategories.length || query || seller);
   const heading = category || (seller ? `Товары продавца: ${seller}` : 'Каталог товаров');
   app.innerHTML = catalogTemplate({ productsHtml: '', user: getCurrentUser(), isCatalog: true, advancedCatalog, heading });
@@ -183,6 +187,7 @@ export function renderCatalogPage(app: HTMLElement, sortBy = 'new'): void {
   selectedCategories.forEach((value) => appliedFilters.append('category', value));
   const initialFilters = appliedFilters.toString();
   let maxPriceForFilters: number | null = null;
+  let minPriceForFilters: number | null = null;
   let loadedUrl = '';
   function updateUrl(): void {
     const url = new URL(window.location.href);
@@ -191,9 +196,13 @@ export function renderCatalogPage(app: HTMLElement, sortBy = 'new'): void {
     if (advancedCatalog && sortBy !== 'new') url.searchParams.set('sortBy', sortBy);
     if (url.href !== window.location.href) window.history.pushState({}, '', url);
   }
-  const setPriceMax = advancedCatalog ? initCatalogFilters(page, category, query, appliedFilters, (filters) => {
+  const setPriceRange = advancedCatalog ? initCatalogFilters(page, category, selectedSeller, query, appliedFilters, (filters) => {
     appliedFilters = filters;
     updateUrl();
+    if (filters.get('category') !== category || (selectedSeller && filters.get('seller') !== selectedSeller)) {
+      renderCatalogPage(app, sortBy);
+      return;
+    }
     void requestProducts();
   }) : null;
   if (advancedCatalog && initialFilters) {
@@ -201,13 +210,16 @@ export function renderCatalogPage(app: HTMLElement, sortBy = 'new'): void {
       try {
         const params = new URLSearchParams({ limit: '1' });
         if (category) params.set('category', category);
+        if (selectedSeller) params.set('seller', selectedSeller);
         if (query) params.set('query', query);
         const response = await authorizedFetch(`/products?${params}`);
         if (!response.ok) return;
         const data: unknown = await response.json();
-        if (page.isConnected && typeof data === 'object' && data !== null && 'priceResultMax' in data
-          && typeof data.priceResultMax === 'number' && Number.isFinite(data.priceResultMax)) {
-          setPriceMax?.(data.priceResultMax);
+        if (page.isConnected && typeof data === 'object' && data !== null && 'priceResultMin' in data
+          && typeof data.priceResultMin === 'number' && 'priceResultMax' in data
+          && typeof data.priceResultMax === 'number') {
+          setPriceRange?.(data.priceResultMin, data.priceResultMax);
+          minPriceForFilters = data.priceResultMin;
           maxPriceForFilters = data.priceResultMax;
         }
       } catch { /* The product request still shows the catalog. */ }
@@ -321,11 +333,12 @@ export function renderCatalogPage(app: HTMLElement, sortBy = 'new'): void {
     }
   }
 
-  function acceptProducts(loadedProducts: ProductCard[], cursor: string, maxPrice: number | null): void {
+  function acceptProducts(loadedProducts: ProductCard[], cursor: string, minPrice: number | null, maxPrice: number | null): void {
     loadedUrl = window.location.href;
-    if (!initialFilters && maxPrice !== null && maxPriceForFilters === null) {
+    if (!initialFilters && minPrice !== null && maxPrice !== null && maxPriceForFilters === null) {
+      minPriceForFilters = minPrice;
       maxPriceForFilters = maxPrice;
-      setPriceMax?.(maxPrice);
+      setPriceRange?.(minPrice, maxPrice);
     }
     products = loadedProducts;
     nextCursor = cursor;
@@ -389,7 +402,7 @@ export function renderCatalogPage(app: HTMLElement, sortBy = 'new'): void {
   }
 
   function restoreCatalog(saved: SavedCatalog): void {
-    acceptProducts([...saved.products], saved.nextCursor, saved.maxPrice);
+    acceptProducts([...saved.products], saved.nextCursor, saved.minPrice, saved.maxPrice);
     for (const cursor of saved.seenCursors) {
       seenCursors.add(cursor);
     }
@@ -443,6 +456,7 @@ export function renderCatalogPage(app: HTMLElement, sortBy = 'new'): void {
       nextCursor,
       seenCursors: [...seenCursors],
       maxPrice: maxPriceForFilters,
+      minPrice: minPriceForFilters,
       productId: card.dataset.productId,
       cardTop: card.getBoundingClientRect().top,
     };

@@ -19,8 +19,8 @@
                 <label>До<input name="priceMax" type="number" min="0" step="1" placeholder="До"></label>
               </div>
               <div class="catalog-page__price-sliders">
-                <input type="range" min="0" max="300000" step="1" value="0" aria-label="Цена от" data-price-min-range>
-                <input type="range" min="0" max="300000" step="1" value="300000" aria-label="Цена до" data-price-max-range>
+                <input type="range" min="0" max="0" step="1" value="0" aria-label="Цена от" data-price-min-range>
+                <input type="range" min="0" max="0" step="1" value="0" aria-label="Цена до" data-price-max-range>
               </div>
               <p class="catalog-page__price-error" data-price-error role="alert" hidden></p>
             </fieldset>
@@ -39,6 +39,7 @@
             <fieldset>
               <legend>Категории</legend>
               <div class="catalog-page__sellers" data-filter-categories></div>
+              <button class="catalog-page__seller-toggle" type="button" data-category-toggle hidden>Показать ещё</button>
             </fieldset>
             <fieldset>
               <legend>Продавцы</legend>

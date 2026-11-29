@@ -7,7 +7,8 @@ type Category = {
 
 let categoriesPromise: Promise<Category[]> | null = null;
 
-export function getCategories(): Promise<Category[]> {
+export function getCategories(query = ''): Promise<Category[]> {
+  if (query) return loadCategories(query);
   if (!categoriesPromise) {
     categoriesPromise = loadCategories().catch((error: unknown) => {
       categoriesPromise = null;
@@ -17,8 +18,9 @@ export function getCategories(): Promise<Category[]> {
   return categoriesPromise;
 }
 
-async function loadCategories(): Promise<Category[]> {
-  const response = await fetch('/api/v1/categories/');
+async function loadCategories(query = ''): Promise<Category[]> {
+  const params = query ? `?${new URLSearchParams({ query })}` : '';
+  const response = await fetch(`/api/v1/categories/${params}`);
   if (!response.ok) throw new Error(`Не удалось загрузить категории: ${response.status}`);
 
   const result = await response.json() as { categories?: Category[] };
