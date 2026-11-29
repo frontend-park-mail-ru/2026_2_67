@@ -608,9 +608,46 @@ a:focus-visible, button:focus-visible {
 }
 @media (max-width: 900px) {
   .site-header__inner {
-    flex-wrap: wrap;
-    gap: 4px 8px;
+    display: grid;
+    grid-template-columns: auto 44px minmax(0, 1fr);
+    gap: 8px;
     padding: 8px 28px 10px;
+  }
+  .site-header__logo {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .site-header__controls {
+    display: contents;
+  }
+  .site-header__section {
+    grid-column: 2;
+    grid-row: 1;
+    width: 44px;
+    padding: 0;
+    font-size: 0;
+  }
+  .site-header__section::before {
+    width: 18px;
+    height: 2px;
+    background: currentColor;
+    box-shadow: 0 -6px currentColor, 0 6px currentColor;
+    content: '';
+  }
+  .site-header__search {
+    grid-column: 3;
+    grid-row: 1;
+  }
+  .site-header__nav {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    justify-content: flex-end;
+    margin-left: 0;
+    gap: 4px;
+    flex-wrap: nowrap;
+  }
+  .site-header__profile-wrap {
+    gap: 4px;
   }
   .site-header__icon {
     width: 52px;
@@ -647,15 +684,6 @@ a:focus-visible, button:focus-visible {
   .site-header__icon--logout .site-header__icon-image {
     width: 28px;
     height: 28px;
-  }
-  .site-header__controls {
-    order: 3;
-    flex-basis: 100%;
-    grid-template-columns: 100px minmax(0, 1fr);
-    min-width: 0;
-  }
-  .site-header__section {
-    width: 100px;
   }
 }
 
