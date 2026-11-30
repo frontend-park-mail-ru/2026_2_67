@@ -745,99 +745,18 @@ a:focus-visible, button:focus-visible {
 .winter-toggle[aria-pressed="true"] {
   background: var(--vm-hover);
 }
-.winter-toggle__snowman {
-  position: relative;
-  display: block;
-  width: 28px;
-  height: 34px;
-}
-.winter-toggle__body,
-.winter-toggle__head {
-  position: absolute;
-  background: #fffaf2;
-  border: 1px solid #786b5d;
-  border-radius: 50%;
-}
-.winter-toggle__body {
-  width: 24px;
-  height: 20px;
-  left: 2px;
-  bottom: 0;
-}
-.winter-toggle__body::after {
-  content: '';
-  position: absolute;
-  left: 10px;
-  top: 7px;
-  width: 2px;
-  height: 2px;
-  border-radius: 50%;
-  background: #54483b;
-  box-shadow: 0 5px #54483b;
-}
-.winter-toggle__head {
-  width: 17px;
-  height: 15px;
-  left: 6px;
-  top: 6px;
-}
-.winter-toggle__head::before {
-  content: '';
-  position: absolute;
-  left: 4px;
-  top: 5px;
-  width: 2px;
-  height: 2px;
-  border-radius: 50%;
-  background: #54483b;
-  box-shadow: 6px 0 #54483b;
-}
-.winter-toggle__head::after {
-  content: '';
-  position: absolute;
-  left: 7px;
-  top: 8px;
-  border-left: 6px solid #c97a41;
-  border-block: 2px solid transparent;
-}
-.winter-toggle__hat {
-  position: absolute;
-  top: 0;
-  left: 8px;
-  width: 13px;
-  height: 9px;
-  border-bottom: 2px solid #c49a76;
-  border-radius: 2px 2px 0 0;
-  background: #54483b;
-}
-.winter-toggle__hat::after {
-  content: '';
-  position: absolute;
-  bottom: -3px;
-  left: -3px;
-  width: 19px;
-  height: 3px;
-  border-radius: 2px;
-  background: #54483b;
-}
-.winter-toggle__scarf {
-  position: absolute;
-  left: 5px;
-  top: 18px;
-  width: 19px;
-  height: 4px;
-  border-radius: 3px;
-  background: #b87957;
-}
-.winter-toggle__scarf::after {
-  content: '';
-  position: absolute;
-  right: 3px;
-  top: 2px;
-  width: 4px;
-  height: 8px;
-  border-radius: 1px;
-  background: #b87957;
+@media (max-width: 900px) {
+  .site-header__nav .winter-toggle {
+    position: static;
+    max-width: 100%;
+    border: 0;
+    border-radius: var(--button-radius);
+    background: transparent;
+  }
+  .site-header__nav .winter-toggle:hover,
+  .site-header__nav .winter-toggle[aria-pressed="true"] {
+    background: var(--vm-hover);
+  }
 }
 .catalog-page__content {
   flex: 1;

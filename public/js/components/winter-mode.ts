@@ -28,15 +28,7 @@ export function initWinterMode(): void {
   const toggle = document.createElement('button');
   toggle.type = 'button';
   toggle.className = 'winter-toggle';
-  const snowman = document.createElement('span');
-  snowman.className = 'winter-toggle__snowman';
-  snowman.setAttribute('aria-hidden', 'true');
-  for (const part of ['body', 'head', 'hat', 'scarf']) {
-    const element = document.createElement('span');
-    element.className = 'winter-toggle__' + part;
-    snowman.append(element);
-  }
-  toggle.append(snowman);
+  toggle.textContent = '❄';
 
   function update(): void {
     snow.hidden = !enabled;
@@ -58,4 +50,22 @@ export function initWinterMode(): void {
 
   update();
   document.body.append(snow, toggle);
+
+  const mobileScreen = window.matchMedia('(max-width: 900px)');
+  function placeToggle(): void {
+    const navigation = document.querySelector('.site-header__nav');
+    if (mobileScreen.matches && navigation) {
+      navigation.append(toggle);
+    } else {
+      document.body.append(toggle);
+    }
+  }
+
+  mobileScreen.addEventListener('change', placeToggle);
+  const app = document.getElementById('app');
+  if (app) {
+    const observer = new MutationObserver(placeToggle);
+    observer.observe(app, { childList: true });
+  }
+  placeToggle();
 }
