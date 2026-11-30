@@ -188,7 +188,7 @@ test('query shows only backend categories and reveals more after six', async () 
   assert.equal(app.querySelectorAll('[data-filter-categories] label:not([hidden])').length, 8);
 });
 
-test('only one applied seller stays visible while other sellers move under more', async () => {
+test('multiple applied sellers stay visible while other sellers move under more', async () => {
   window.history.replaceState({}, '', '/?query=Book');
   renderCatalogPage(app);
   await tick();
@@ -198,13 +198,13 @@ test('only one applied seller stays visible while other sellers move under more'
   form.querySelector('[data-sellers] input[value="Seller 2"]').click();
   form.querySelector('[data-sellers] input[value="Seller 8"]').click();
   form.dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true }));
-  assert.deepEqual([...form.querySelectorAll('[data-sellers] label:not([hidden]) input')].map((input) => input.value), ['Seller 8']);
+  assert.deepEqual([...form.querySelectorAll('[data-sellers] label:not([hidden]) input')].map((input) => input.value), ['Seller 2', 'Seller 8']);
   assert.equal(app.querySelector('[data-seller-toggle]').textContent, 'Показать ещё');
-  assert.deepEqual(new URL(window.location.href).searchParams.getAll('seller'), ['Seller 8']);
+  assert.deepEqual(new URL(window.location.href).searchParams.getAll('seller'), ['Seller 2', 'Seller 8']);
   app.querySelector('[data-seller-toggle]').click();
   assert.equal(app.querySelectorAll('[data-sellers] label:not([hidden])').length, 9);
   app.querySelector('[data-seller-toggle]').click();
-  assert.equal(app.querySelectorAll('[data-sellers] label:not([hidden])').length, 1);
+  assert.equal(app.querySelectorAll('[data-sellers] label:not([hidden])').length, 2);
 });
 
 test('category and seller entry show one option and put alternatives under more', async () => {
@@ -238,12 +238,70 @@ test('category and seller entry show one option and put alternatives under more'
   app.querySelector('[data-seller-toggle]').click();
   assert.equal(app.querySelectorAll('[data-sellers] label:not([hidden])').length, 9);
   app.querySelector('[data-sellers] input[value="Seller 2"]').click();
-  assert.equal(app.querySelector('[data-sellers] input[value="Seller 9"]').checked, false);
+  assert.equal(app.querySelector('[data-sellers] input[value="Seller 9"]').checked, true);
   app.querySelector('[data-catalog-filters]').dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true }));
   await tick();
-  assert.equal(new URL(window.location.href).searchParams.get('seller'), 'Seller 2');
-  assert.equal(app.querySelector('h1').textContent, 'Товары продавца: Seller 2');
-  assert.equal(app.querySelectorAll('[data-sellers] label:not([hidden])').length, 1);
+  assert.deepEqual(new URL(window.location.href).searchParams.getAll('seller'), ['Seller 9', 'Seller 2']);
+  assert.equal(app.querySelector('h1').textContent, 'Товары продавца: Seller 9, Seller 2');
+  assert.equal(app.querySelectorAll('[data-sellers] label:not([hidden])').length, 2);
+});
+
+test('seller selections survive reload, sorting, search and infinite loading; uncheck and reset clear them', async () => {
+  const originalFetch = globalThis.fetch;
+  const originalObserver = globalThis.IntersectionObserver;
+  let observer;
+  globalThis.IntersectionObserver = class {
+    constructor(callback) { observer = callback; }
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
+  globalThis.fetch = (url, options) => {
+    if (String(url).startsWith('/api/v1/products')) {
+      requests.push(String(url));
+      const next = new URL(url, window.location.origin).searchParams.has('cursor');
+      return Promise.resolve(Response.json({ products: [{ ...product, id: next ? 2 : 1 }], nextCursor: next ? '' : 'next', priceResultMin: 100, priceResultMax: 1980 }));
+    }
+    return originalFetch(url, options);
+  };
+  const selected = () => [...app.querySelectorAll('[name=seller]:checked')].map(input => input.value);
+  try {
+    window.history.replaceState({}, '', '/?seller=Seller+2&seller=Missing&seller=Seller+8');
+    renderCatalogPage(app);
+    await tick();
+    assert.deepEqual(selected(), ['Seller 2', 'Missing', 'Seller 8']);
+    assert.ok([...app.querySelectorAll('[name=seller]')].every(input => input.type === 'checkbox'));
+    assert.ok([...app.querySelectorAll('[name=category]')].every(input => input.type === 'radio'));
+    renderCatalogPage(app);
+    await tick();
+    assert.deepEqual(selected(), ['Seller 2', 'Missing', 'Seller 8']);
+    app.querySelector('[data-sort-by="asc-price"]').click();
+    await tick();
+    assert.deepEqual(new URL(requests.at(-1), window.location.origin).searchParams.getAll('seller'), selected());
+    const url = new URL(window.location.href);
+    url.searchParams.set('query', 'Book');
+    window.history.replaceState({}, '', url);
+    renderCatalogPage(app);
+    await tick();
+    observer([{ isIntersecting: true }]);
+    await tick();
+    const params = new URL(requests.at(-1), window.location.origin).searchParams;
+    assert.equal(params.get('cursor'), 'next');
+    assert.equal(params.get('query'), 'Book');
+    assert.equal(params.get('sortBy'), 'asc-price');
+    assert.deepEqual(params.getAll('seller'), ['Seller 2', 'Missing', 'Seller 8']);
+    app.querySelector('[name=seller][value="Missing"]').click();
+    app.querySelector('[data-catalog-filters]').dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true }));
+    await tick();
+    assert.deepEqual(new URL(window.location.href).searchParams.getAll('seller'), ['Seller 2', 'Seller 8']);
+    app.querySelector('[data-catalog-filters]').reset();
+    await tick();
+    assert.deepEqual(selected(), []);
+    assert.deepEqual(new URL(window.location.href).searchParams.getAll('seller'), []);
+  } finally {
+    globalThis.fetch = originalFetch;
+    globalThis.IntersectionObserver = originalObserver;
+  }
 });
 
 test('price slider uses backend maximum above 300000', async () => {

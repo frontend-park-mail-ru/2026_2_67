@@ -51,7 +51,6 @@ export function initCart(page: Element, userId: string | undefined, onCartChange
   let cart: CartModel | null = null;
   let activeRequests = 0;
   let errorMessage = '';
-  let validityError = false;
   let cartLoadVersion = 0;
   const versions = new Map<number, number>();
   const committedItems = new Map<number, CartItem>();
@@ -93,7 +92,7 @@ export function initCart(page: Element, userId: string | undefined, onCartChange
   }
 
   function canCheckout(): boolean {
-    return settings.checkoutEnabled && hasItems() && getMinOrderRemaining() === 0 && !isBusy() && !validityIndicator && !validityError;
+    return settings.checkoutEnabled && hasItems() && getMinOrderRemaining() === 0 && !isBusy() && !validityIndicator;
   }
 
   function getMinOrderRemaining(): number {
@@ -218,14 +217,12 @@ export function initCart(page: Element, userId: string | undefined, onCartChange
        updatedAvailableCounts.clear();
        for (const { id, newAvailableCount } of validity.products) updatedAvailableCounts.set(id, newAvailableCount);
        setUnavailableProducts(userId, validity.products);
-       validityError = false;
         validityIndicator = validity.isInvalid;
        if (validity.isInvalid) {
          shakeValidityIndicator();
        }
     } catch {
       if (requestVersion !== validityRequestVersion) return;
-      validityError = true;
     } finally {
       validityPending = false;
     }

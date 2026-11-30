@@ -484,6 +484,34 @@ test('cart accepts restocked catalog items and settles queued edits after reload
   } finally { basketFails = false; }
 });
 
+test('cart can still proceed after an is_valid network error but blocks confirmed unavailable products', async (t) => {
+  const { initCart } = await import('../public/js/components/cart/cart.ts');
+  const { settings } = await import('../public/js/shared/onlineconf.ts');
+  const previousMinimum = settings.minOrderAmount;
+  settings.minOrderAmount = 0;
+  basket = [{ id: 9, category: '', name: product.name, pictureUrl: product.pictureUrls[0],
+    price: product.priceResult, discount: 0, priceResult: product.priceResult, count: 1 }];
+  app.innerHTML = '<section><button class="site-header__icon--cart"><span class="site-header__cart-count"></span></button><div id="cart-panel"></div></section>';
+  try {
+    validityFails = true;
+    const controller = initCart(app.firstElementChild, '42');
+    await tick();
+    assert.equal(controller.canCheckout(), true);
+
+    validityFails = false;
+    validityUnavailable = [9];
+    await controller.reloadCart();
+    await tick();
+    t.mock.timers.tick(5000);
+    await tick();
+    assert.equal(controller.canCheckout(), false);
+  } finally {
+    settings.minOrderAmount = previousMinimum;
+    validityUnavailable = [];
+    validityFails = false;
+  }
+});
+
 test('cart polling pauses while hidden and resumes on visibility', async (t) => {
   const { initCart } = await import('../public/js/components/cart/cart.ts');
   app.innerHTML = '<section><button class="site-header__icon--cart"><span class="site-header__cart-count"></span></button><div id="cart-panel"></div></section>';

@@ -89,7 +89,7 @@ function renderCurrentRoute(): void {
     if (window.location.pathname === '/') {
       const params = new URLSearchParams(window.location.search);
       const category = params.get('category')?.trim();
-      const seller = params.get('seller')?.trim();
+      const seller = params.getAll('seller').filter(Boolean).join(', ');
       const query = params.get('query')?.trim();
       if (category) title = category;
       if (seller && !category) title = `Продавец: ${seller}`;
@@ -154,7 +154,11 @@ async function startApplication(): Promise<void> {
       const input = event.target.querySelector('input[name="query"]');
       if (!(input instanceof HTMLInputElement)) return;
       const query = input.value.trim();
-      navigate(query ? `/?${new window.URLSearchParams({ query })}` : '/');
+      const params = new URLSearchParams(window.location.pathname === '/' ? window.location.search : '');
+      params.delete('cursor');
+      if (query) params.set('query', query);
+      else params.delete('query');
+      navigate(params.size ? `/?${params}` : '/');
     });
     app.addEventListener('click', (event) => {
       if (event.defaultPrevented) {
