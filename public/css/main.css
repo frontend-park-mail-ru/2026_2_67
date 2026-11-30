@@ -745,6 +745,100 @@ a:focus-visible, button:focus-visible {
 .winter-toggle[aria-pressed="true"] {
   background: var(--vm-hover);
 }
+.winter-toggle__snowman {
+  position: relative;
+  display: block;
+  width: 28px;
+  height: 34px;
+}
+.winter-toggle__body,
+.winter-toggle__head {
+  position: absolute;
+  background: #fffaf2;
+  border: 1px solid #786b5d;
+  border-radius: 50%;
+}
+.winter-toggle__body {
+  width: 24px;
+  height: 20px;
+  left: 2px;
+  bottom: 0;
+}
+.winter-toggle__body::after {
+  content: '';
+  position: absolute;
+  left: 10px;
+  top: 7px;
+  width: 2px;
+  height: 2px;
+  border-radius: 50%;
+  background: #54483b;
+  box-shadow: 0 5px #54483b;
+}
+.winter-toggle__head {
+  width: 17px;
+  height: 15px;
+  left: 6px;
+  top: 6px;
+}
+.winter-toggle__head::before {
+  content: '';
+  position: absolute;
+  left: 4px;
+  top: 5px;
+  width: 2px;
+  height: 2px;
+  border-radius: 50%;
+  background: #54483b;
+  box-shadow: 6px 0 #54483b;
+}
+.winter-toggle__head::after {
+  content: '';
+  position: absolute;
+  left: 7px;
+  top: 8px;
+  border-left: 6px solid #c97a41;
+  border-block: 2px solid transparent;
+}
+.winter-toggle__hat {
+  position: absolute;
+  top: 0;
+  left: 8px;
+  width: 13px;
+  height: 9px;
+  border-bottom: 2px solid #c49a76;
+  border-radius: 2px 2px 0 0;
+  background: #54483b;
+}
+.winter-toggle__hat::after {
+  content: '';
+  position: absolute;
+  bottom: -3px;
+  left: -3px;
+  width: 19px;
+  height: 3px;
+  border-radius: 2px;
+  background: #54483b;
+}
+.winter-toggle__scarf {
+  position: absolute;
+  left: 5px;
+  top: 18px;
+  width: 19px;
+  height: 4px;
+  border-radius: 3px;
+  background: #b87957;
+}
+.winter-toggle__scarf::after {
+  content: '';
+  position: absolute;
+  right: 3px;
+  top: 2px;
+  width: 4px;
+  height: 8px;
+  border-radius: 1px;
+  background: #b87957;
+}
 .catalog-page__content {
   flex: 1;
   background: var(--vm-bg);
@@ -778,15 +872,30 @@ a:focus-visible, button:focus-visible {
   font-weight: 600;
   line-height: 1.3;
 }
-@media (max-width: 700px) {
+@media (max-width: 1024px) {
   .winter-banner {
-    min-height: 180px;
-    padding-inline: 24px;
-    background-size: auto 215%;
-    background-position: 25% center;
+    background-image: url('/images/winter-banner-tablet.png');
+    background-size: cover;
+    padding-inline: 40px;
   }
   .winter-banner__title {
-    max-width: 100%;
+    max-width: 55%;
+  }
+}
+@media (max-width: 600px) {
+  .winter-banner {
+    min-height: 180px;
+    padding: 20px 16px;
+    background-image: url('/images/winter-banner-phone.png');
+    background-position: center;
+  }
+  .winter-banner__title {
+    max-width: 55%;
+    font-size: clamp(18px, 4.5vw, 24px);
+  }
+  .winter-banner__offer {
+    max-width: 55%;
+    font-size: clamp(16px, 4vw, 20px);
   }
 }
 .catalog-page__heading {

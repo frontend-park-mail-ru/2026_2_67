@@ -28,7 +28,15 @@ export function initWinterMode(): void {
   const toggle = document.createElement('button');
   toggle.type = 'button';
   toggle.className = 'winter-toggle';
-  toggle.textContent = '❄';
+  const snowman = document.createElement('span');
+  snowman.className = 'winter-toggle__snowman';
+  snowman.setAttribute('aria-hidden', 'true');
+  for (const part of ['body', 'head', 'hat', 'scarf']) {
+    const element = document.createElement('span');
+    element.className = 'winter-toggle__' + part;
+    snowman.append(element);
+  }
+  toggle.append(snowman);
 
   function update(): void {
     snow.hidden = !enabled;
