@@ -1,6 +1,10 @@
 import { productCardTemplate } from '../../templates/templates.js';
 import type { ProductCard } from '../../data/map-api-product.js';
 
+const ratingFormatter = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1 });
+const reviewPluralRules = new Intl.PluralRules('ru-RU');
+const reviewWords: Record<string, string> = { one: 'оценка', few: 'оценки', many: 'оценок', other: 'оценок' };
+
 /**
  * Creates product-card HTML from product data.
  * @param {Object} product Catalog product.
@@ -8,19 +12,25 @@ import type { ProductCard } from '../../data/map-api-product.js';
  * @param {number} quantity Current quantity of this product in the cart.
  * @returns {string} Product-card HTML.
  */
-export function createProductCard(product: ProductCard, showAddToCartButton: boolean, quantity = 0, stockLimited = false): string {
+export function createProductCard(product: ProductCard, showAddToCartButton: boolean, quantity = 0, stockLimited = false, stockWarning = ''): string {
+  const reviewsCount = Number.isSafeInteger(product.reviewsCount) && product.reviewsCount >= 0 ? product.reviewsCount : 0;
   return productCardTemplate({
     id: product.id,
     title: product.title,
     sellerName: product.sellerName,
     price: product.price,
+    oldPrice: product.oldPrice,
+    discountPercent: product.discountPercent,
     currentImage: product.images[0],
     hasMultipleImages: product.images.length > 1,
-    rating: product.rating,
-    reviewsCount: product.reviewsCount,
+    rating: Number.isFinite(product.rating) && product.rating > 0 && product.rating <= 5 ? ratingFormatter.format(product.rating) : '—',
+    reviewsText: `${reviewsCount} ${reviewWords[reviewPluralRules.select(reviewsCount)]}`,
     showAddToCartButton,
     quantity,
+    availableCountLabel: Number.isInteger(product.availableCount) && Number(product.availableCount) >= 0
+      ? `В наличии: ${product.availableCount} шт.` : '',
     stockLimited,
+    stockWarning,
     dots: product.images.map((image, index) => ({ index, isActive: index === 0 })),
   });
 }

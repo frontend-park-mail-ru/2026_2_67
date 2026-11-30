@@ -1,4 +1,3 @@
-import * as amplitude from '@amplitude/unified';
 import { loadTemplates } from './templates/templates.js';
 import { renderCatalogPage } from './pages/catalog/catalog.js';
 import { renderLoginPage } from './pages/login/login.js';
@@ -9,7 +8,10 @@ import { renderCheckoutPage } from './pages/checkout/checkout-page.js';
 import { renderOrdersPage } from './pages/orders/orders.js';
 import { renderProductPage } from './pages/product/product-page.js';
 import { renderCategories } from './components/categories/categories.js';
+import { initSearch } from './components/search/search.js';
+import { initWinterMode } from './components/winter-mode.js';
 import { getCurrentUser, logout, restoreSession } from './shared/auth.js';
+import { loadSettings } from './shared/onlineconf.js';
 import { requiresAuthentication } from './shared/route-guards.js';
 import { productIdFromPath } from './shared/product-url.js';
 
@@ -20,9 +22,9 @@ function requireApp(): HTMLElement {
 }
 
 const app = requireApp();
-if (typeof window !== 'undefined') {
-  amplitude.initAll('7166680b4e29e7e65ce1808dc80fd076', { analytics: { autocapture: true }, sessionReplay: { sampleRate: 1 } });
-}
+const previousScrollRestoration = window.history.scrollRestoration;
+const closeSearch = initSearch(app);
+initWinterMode();
 
 const themeStorageKey = 'vibemarket-theme';
 
@@ -31,7 +33,7 @@ function applyTheme(theme: 'light' | 'dark'): void {
   document.documentElement.dataset.theme = theme;
   const button = app.querySelector('[data-theme-toggle]');
   if (!(button instanceof HTMLButtonElement)) return;
-  button.textContent = theme === 'dark' ? '☀' : '☾';
+  if (!button.querySelector('img')) button.textContent = theme === 'dark' ? '☀' : '☾';
   button.setAttribute('aria-label', theme === 'dark' ? 'Включить светлую тему' : 'Включить тёмную тему');
 }
 
@@ -42,6 +44,15 @@ try {
 }
 
 const pathsByPage: Record<string, string> = { catalog: '/', login: '/login', signup: '/signup', profile: '/profile', cart: '/cart', checkout: '/checkout', orders: '/orders' };
+const pageTitles: Record<string, string> = {
+  '/': 'Каталог товаров',
+  '/login': 'Вход',
+  '/signup': 'Регистрация',
+  '/profile': 'Личный кабинет',
+  '/cart': 'Корзина',
+  '/checkout': 'Оформление заказа',
+  '/orders': 'Мои заказы',
+};
 const routes: Record<string, () => void> = {
   '/': () => renderCatalogPage(app),
   '/login': () => renderLoginPage(app, () => navigate('/')),
@@ -57,12 +68,16 @@ const routes: Record<string, () => void> = {
  * @returns {void}
  */
 function renderCurrentRoute(): void {
+  void loadSettings();
+  closeSearch();
   if (requiresAuthentication(window.location.pathname, getCurrentUser())) {
     window.history.replaceState({}, '', '/login');
   }
+  window.history.scrollRestoration = window.location.pathname === '/' ? 'manual' : previousScrollRestoration;
 
   const productId = productIdFromPath(window.location.pathname);
   if (productId !== null) {
+    document.title = 'VibeMarket — Товар';
     void renderProductPage(app, productId, navigate);
     void renderCategories(app);
     return;
@@ -70,6 +85,19 @@ function renderCurrentRoute(): void {
 
   const renderPage = routes[window.location.pathname];
   if (renderPage) {
+    let title = pageTitles[window.location.pathname];
+    if (window.location.pathname === '/') {
+      const params = new URLSearchParams(window.location.search);
+      const category = params.get('category')?.trim();
+      const seller = params.getAll('seller').filter(Boolean).join(', ');
+      const query = params.get('query')?.trim();
+      if (category) title = category;
+      if (seller && !category) title = `Продавец: ${seller}`;
+      if (query) title = `Поиск: ${query}`;
+      if (category && query) title = `${category} — поиск: ${query}`;
+      if (seller && query && !category) title = `Продавец: ${seller} — поиск: ${query}`;
+    }
+    document.title = `VibeMarket — ${title}`;
     renderPage();
     applyTheme(document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light');
     void renderCategories(app);
@@ -77,6 +105,7 @@ function renderCurrentRoute(): void {
   }
 
   window.history.replaceState({}, '', '/');
+  document.title = 'VibeMarket — Каталог товаров';
   routes['/']();
   applyTheme(document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light');
   void renderCategories(app);
@@ -125,7 +154,11 @@ async function startApplication(): Promise<void> {
       const input = event.target.querySelector('input[name="query"]');
       if (!(input instanceof HTMLInputElement)) return;
       const query = input.value.trim();
-      navigate(query ? `/?${new window.URLSearchParams({ query })}` : '/');
+      const params = new URLSearchParams(window.location.pathname === '/' ? window.location.search : '');
+      params.delete('cursor');
+      if (query) params.set('query', query);
+      else params.delete('query');
+      navigate(params.size ? `/?${params}` : '/');
     });
     app.addEventListener('click', (event) => {
       if (event.defaultPrevented) {
@@ -155,6 +188,12 @@ async function startApplication(): Promise<void> {
       const categoryButton = event.target.closest('[data-category]');
       if (categoryButton) {
         navigate(`/?${new window.URLSearchParams({ category: categoryButton.getAttribute('data-category') ?? '' })}`);
+        return;
+      }
+
+      const sellerButton = event.target.closest('[data-seller]');
+      if (sellerButton) {
+        navigate(`/?${new window.URLSearchParams({ seller: sellerButton.getAttribute('data-seller') ?? '' })}`);
         return;
       }
 
@@ -205,6 +244,8 @@ async function startApplication(): Promise<void> {
       renderCurrentRoute();
     });
     await restoreSession();
+    window.setInterval(loadSettings, 15000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) void loadSettings(); });
     renderCurrentRoute();
   } catch {
     app.textContent = 'Не удалось загрузить приложение. Обновите страницу.';

@@ -1,0 +1,22 @@
+    {{#each reviews.items}}
+      <article class="product-review" aria-label="Отзыв покупателя {{name}}">
+        <header class="product-review__header">
+          <img class="product-review__avatar" src="{{avatar}}" alt="" loading="lazy" width="48" height="48" />
+          <div class="product-review__author">
+            <h3>{{name}}</h3>
+            {{#if date}}<time datetime="{{dateTime}}">{{date}}</time>{{/if}}
+          </div>
+          <div class="product-reviews__stars" role="img" aria-label="{{ratingLabel}}">
+            {{#each stars}}<span class="product-reviews__star" aria-hidden="true">★<span style="width: {{fill}}%">★</span></span>{{/each}}
+          </div>
+        </header>
+        {{#if long}}
+          <p class="product-review__text" id="review-text-{{buyerId}}">{{#if expanded}}{{text}}{{else}}{{preview}}…{{/if}}</p>
+          <button type="button" class="product-page__retry" data-toggle-review="{{buyerId}}" data-preview="{{preview}}" aria-controls="review-text-{{buyerId}}" aria-expanded="{{#if expanded}}true{{else}}false{{/if}}">{{#if expanded}}Свернуть{{else}}Читать полностью{{/if}}</button>
+        {{else}}
+          <p class="product-review__text">{{text}}</p>
+        {{/if}}
+      </article>
+    {{else}}
+      {{#unless reviews.append}}<p class="product-reviews__empty" role="status">{{reviews.emptyMessage}}</p>{{/unless}}
+    {{/each}}

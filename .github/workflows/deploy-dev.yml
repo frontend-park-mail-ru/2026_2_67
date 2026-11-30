@@ -1,0 +1,100 @@
+name: Deploy to Dev Server
+
+on:
+  push:
+    branches: [ dev ] 
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Deploy via SSH
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.SERVER_HOST }}
+          username: ${{ secrets.SERVER_USER }}
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          script: |
+            set -e 
+
+            PROJECT_DIR="${{ secrets.PROJECT_PATH }}" 
+            export PORT=80
+            export ONLINECONF_URL=http://127.0.0.1:8025
+            LOG_FILE="frontend.log"
+            BRANCH="dev"
+
+            echo "==> Переходим в директорию ${PROJECT_DIR}..."
+            cd "${PROJECT_DIR}" 
+            PROJECT_DIR=$(pwd -P)
+
+            echo "==> Обновление ветки ${BRANCH}"
+            
+            git checkout "${BRANCH}"
+            git pull
+            npm ci
+            echo "==> Ветка ${BRANCH} актуализирована"
+
+            echo "==> Проверка свободности порта ${PORT}..."
+            PID=$(sudo ss -H -ltnp "sport = :${PORT}" | grep -oP 'pid=\K[0-9]+' | sort -u || true)
+
+            if [ -n "${PID}" ]; then
+              for process in ${PID}; do
+                command=$(sudo cat "/proc/${process}/cmdline" | tr '\0' ' ')
+                directory=$(sudo readlink -f "/proc/${process}/cwd")
+                if [ "${directory}" != "${PROJECT_DIR}" ] || ! printf '%s' "${command}" | grep -Fq 'node server.js --dist'; then
+                  echo "Порт ${PORT} занят посторонним процессом PID ${process}: ${command} (${directory})"
+                  exit 1
+                fi
+              done
+              echo "==> Останавливаем прежний Frontend: ${PID}"
+              sudo kill ${PID}
+              for attempt in $(seq 1 10); do
+                if ! sudo ss -H -ltn "sport = :${PORT}" | grep -q .; then break; fi
+                sleep 1
+              done
+            fi
+            if sudo ss -H -ltn "sport = :${PORT}" | grep -q .; then
+              echo "Frontend всё ещё занимает порт ${PORT}"; exit 1
+            fi
+            echo "==> Порт ${PORT} свободен"
+
+            echo "==> Запуск frontend..."
+            nohup sudo env PORT="${PORT}" ONLINECONF_URL="${ONLINECONF_URL}" npm start > "${LOG_FILE}" 2>&1 &
+            
+            echo "==> Проверка нового процесса и Runtime API..."
+            healthy=0
+            for attempt in $(seq 1 30); do
+              PID=$(sudo ss -H -ltnp "sport = :${PORT}" | grep -oP 'pid=\K[0-9]+' | head -1 || true)
+              if [ -n "${PID}" ] && [ "$(sudo readlink -f "/proc/${PID}/cwd")" = "${PROJECT_DIR}" ] \
+                && sudo cat "/proc/${PID}/cmdline" | tr '\0' ' ' | grep -Fq 'node server.js --dist' \
+                && sudo cat "/proc/${PID}/environ" | tr '\0' '\n' | grep -Fxq "ONLINECONF_URL=${ONLINECONF_URL}" \
+                && sudo cat "/proc/${PID}/environ" | tr '\0' '\n' | grep -Fxq "PORT=${PORT}"; then
+                echo "Frontend PID ${PID} запущен с PORT=${PORT} и ONLINECONF_URL=${ONLINECONF_URL}"
+                healthy=1
+                break
+              fi
+              sleep 1
+            done
+            if [ "${healthy}" -ne 1 ]; then
+              echo "Новый frontend не запустился с ожидаемыми переменными. Логи:"
+              tail -n 80 "${LOG_FILE}"
+              exit 1
+            fi
+
+            runtime_body=$(mktemp)
+            trap 'rm -f "${runtime_body}"' EXIT
+            for url in "${ONLINECONF_URL}/api/v1/onlineconf/runtime/frontend" "http://127.0.0.1:${PORT}/api/v1/onlineconf/runtime/frontend"; do
+              status=$(curl -sS -o "${runtime_body}" -w '%{http_code}' "${url}") || status=000
+              echo "Runtime ${url}: HTTP ${status}"
+              if [ "${status}" != 200 ] || ! node -e 'const d=JSON.parse(require("fs").readFileSync(process.argv[1])); if (!d.configs || typeof d.configs.min_order_amount !== "number" || !d.flags || typeof d.flags.checkout_enabled !== "boolean" || typeof d.flags.reviews_enabled !== "boolean") process.exit(1)' "${runtime_body}"; then
+                echo "Runtime API вернул ошибку или неожиданный JSON. Логи Frontend:"
+                tail -n 80 "${LOG_FILE}"
+                exit 1
+              fi
+            done
+
+            echo "==> Деплой успешно завершен!"

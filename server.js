@@ -7,7 +7,9 @@ import { pipeline } from 'node:stream';
 
 const staticRoot = process.argv.includes('--dist') ? 'dist' : 'public';
 const publicDirectory = resolve(staticRoot);
+const faviconPath = resolve(publicDirectory, staticRoot === 'dist' ? 'favicon.ico' : 'images/favicon.ico');
 const backendUrl = 'http://localhost:8080';
+const onlineConfUrl = process.env.ONLINECONF_URL || 'http://localhost:8025';
 const frontendRoutes = new Set(['/', '/login', '/signup', '/profile', '/cart', '/checkout', '/orders']);
 const contentTypes = {
   '.css': 'text/css; charset=utf-8',
@@ -22,6 +24,21 @@ const contentTypes = {
   '.woff2': 'font/woff2',
 };
 
+function sendFile(response, filePath, contentType) {
+  const stream = createReadStream(filePath);
+  response.on('close', () => stream.destroy());
+  stream.on('error', () => {
+    if (response.destroyed) return;
+    if (!response.headersSent) response.writeHead(404).end('Not found');
+    else response.destroy();
+  });
+  stream.once('open', () => {
+    if (response.destroyed) { stream.destroy(); return; }
+    response.writeHead(200, { 'Content-Type': contentType });
+    pipeline(stream, response, () => {});
+  });
+}
+
 const server = createServer((request, response) => {
   let pathname;
   try {
@@ -32,7 +49,14 @@ const server = createServer((request, response) => {
   }
 
   if (pathname.startsWith('/api/') || pathname.startsWith('/media/')) {
-    const upstreamUrl = new URL(request.url, pathname.startsWith('/media/') ? 'http://localhost:8090' : backendUrl);
+    const isOnlineConf = pathname === '/api/v1/onlineconf' || pathname.startsWith('/api/v1/onlineconf/');
+    let target = backendUrl;
+    if (isOnlineConf) {
+      target = onlineConfUrl;
+    } else if (pathname.startsWith('/media/')) {
+      target = 'http://localhost:8090';
+    }
+    const upstreamUrl = new URL(request.url, target);
     const proxyRequest = httpRequest(upstreamUrl, {
       method: request.method,
       headers: {
@@ -40,6 +64,10 @@ const server = createServer((request, response) => {
         host: upstreamUrl.host,
       },
     }, (proxyResponse) => {
+      if (response.destroyed) {
+        proxyResponse.resume();
+        return;
+      }
       response.writeHead(proxyResponse.statusCode || 500, proxyResponse.headers);
       pipeline(proxyResponse, response, (error) => {
         if (error && !response.headersSent) {
@@ -49,15 +77,30 @@ const server = createServer((request, response) => {
     });
 
     proxyRequest.on('error', () => {
+      if (response.destroyed) return;
       response.writeHead(502, { 'Content-Type': 'text/plain; charset=utf-8' });
       response.end('Backend unavailable');
     });
 
+    response.on('close', () => {
+      if (!response.writableFinished) proxyRequest.destroy();
+    });
     request.pipe(proxyRequest);
     return;
   }
 
-  const requestedPath = frontendRoutes.has(pathname) || /^\/products\/[1-9]\d*(?:\/[a-z0-9]+(?:-[a-z0-9]+)*)?$/.test(pathname) ? 'index.html' : pathname.replace(/^\/+/, '');
+  if (pathname === '/favicon.ico') {
+    sendFile(response, faviconPath, 'image/x-icon');
+    return;
+  }
+
+  if (pathname === '/admin' || pathname === '/admin/') {
+    response.writeHead(302, { Location: '/onlineconf/' }).end();
+    return;
+  }
+
+  const requestedPath = (pathname === '/onlineconf' || pathname.startsWith('/onlineconf/')) && !pathname.includes('.') ? 'onlineconf/index.html'
+    : frontendRoutes.has(pathname) || /^\/products\/[1-9]\d*(?:\/[a-z0-9]+(?:-[a-z0-9]+)*)?$/.test(pathname) ? 'index.html' : pathname.replace(/^\/+/, '');
   let filePath = resolve(publicDirectory, requestedPath);
   if (filePath !== publicDirectory && !filePath.startsWith(`${publicDirectory}${sep}`)) {
     response.writeHead(403).end('Forbidden');
@@ -68,14 +111,8 @@ const server = createServer((request, response) => {
     if (statSync(filePath).isDirectory()) {
       filePath = resolve(filePath, 'index.html');
     }
-    response.writeHead(200, {
-      'Content-Type': contentTypes[extname(filePath).toLowerCase()] || 'application/octet-stream',
-    });
-    pipeline(createReadStream(filePath), response, (error) => {
-      if (error && !response.headersSent) {
-        response.writeHead(404).end('Not found');
-      }
-    });
+    if (!statSync(filePath).isFile()) throw new Error('Not a file');
+    sendFile(response, filePath, contentTypes[extname(filePath).toLowerCase()] || 'application/octet-stream');
   } catch {
     response.writeHead(404).end('Not found');
   }
@@ -83,5 +120,5 @@ const server = createServer((request, response) => {
 
 const port = Number(process.env.PORT || 8081);
 server.listen(port, () => {
-  log(`Frontend (${staticRoot}): http://localhost:${port}`);
+  log(`Frontend (${staticRoot}): http://localhost:${server.address().port}`);
 });

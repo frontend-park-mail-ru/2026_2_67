@@ -1,8 +1,14 @@
 {{#if isGuest}}
-<div class="cart-guest">
-  <p class="cart-guest__title">Войдите в аккаунт</p>
-  <a class="cart-guest__login" href="/login" data-page="login">Войти</a>
-  <p class="cart-guest__signup">Нет аккаунта? <a href="/signup" data-page="signup">Зарегистрироваться</a></p>
+<div class="profile-edit-dialog__content">
+  <div class="profile-edit-dialog__heading">
+    <h2 id="cart-login-title">Войдите, чтобы добавить товар в корзину</h2>
+    <button class="profile-edit-dialog__close" type="button" data-close-cart-login aria-label="Закрыть">×</button>
+  </div>
+  <p>Войдите в аккаунт или зарегистрируйтесь, чтобы добавлять товары в корзину.</p>
+  <div class="profile-edit-dialog__footer">
+    <a class="profile-edit-dialog__cancel" href="/signup" data-page="signup">Зарегистрироваться</a>
+    <a class="profile-edit-dialog__apply" href="/login" data-page="login">Войти</a>
+  </div>
 </div>
 {{else}}
 <div class="cart-header">
@@ -15,6 +21,8 @@
     <span>Итого</span>
     <strong class="cart-total__price">{{totalPrice}}</strong>
   </div>
+  <p class="cart-minimum">Минимальная сумма заказа — {{minOrderAmount}}</p>
+  {{#if minOrderRemaining}}<p class="cart-minimum" role="status">Добавьте товаров ещё на {{minOrderRemaining}}</p>{{/if}}
   <a class="cart-footer__button" href="/cart" data-page="cart">Перейти в корзину</a>
 </div>
 {{/if}}
