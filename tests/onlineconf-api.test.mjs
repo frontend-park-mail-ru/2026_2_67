@@ -21,11 +21,10 @@ globalThis.fetch = async (url, options = {}) => {
   if (String(url).endsWith('/onlineconf/admin/flags/2') && options.method === 'DELETE') return new Response(null, { status: 204 });
   if (String(url).includes('/onlineconf/admin/flags/2/evaluate')) return Response.json({ flagId: 2, enabled: true, reason: 'whitelist', bucket: 0 });
   if (String(url).includes('/onlineconf/admin/history?')) return Response.json({ history: [] });
-  if (String(url).endsWith('/onlineconf/runtime/frontend')) return Response.json({ configs: {}, flags: {} });
   throw new Error(`Unexpected request: ${url}`);
 };
 const { restoreSession } = await import('../public/js/shared/auth.ts');
-const { onlineConfApi, getRuntimeFrontend } = await import('../public/js/onlineconf/api.ts');
+const { onlineConfApi } = await import('../public/js/onlineconf/api.ts');
 
 test('admin client sends documented paths, JSON and bearer token', async () => {
   await restoreSession();
@@ -39,7 +38,6 @@ test('admin client sends documented paths, JSON and bearer token', async () => {
   await onlineConfApi.remove('flags', 2);
   await onlineConfApi.evaluate(2, 7);
   await onlineConfApi.history('flag', 2);
-  await getRuntimeFrontend();
   assert.match(calls.find((call) => call.url.endsWith('/onlineconf/admin/me')).options.headers.Authorization, /^Bearer /);
   assert.match(calls.find((call) => call.url.includes('/configs?')).url, /scope=frontend/);
   assert.equal(JSON.parse(calls.find((call) => call.url.endsWith('/onlineconf/admin/configs') && call.options.method === 'POST').options.body).value, 1000);

@@ -21,14 +21,13 @@ export interface HistoryEntry {
   action: 'create' | 'update' | 'delete'; oldValue: unknown; newValue: unknown;
   changedBy: number; createdAt: string;
 }
-export interface RuntimeFrontend { configs: Record<string, unknown>; flags: Record<string, boolean> }
 
 const base = '/onlineconf/admin';
 export class ApiError extends Error {
   constructor(message: string, public status: number) { super(message); }
 }
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
-  const response = await authorizedFetch(`${base}${path}`, options);
+  const response = await authorizedFetch(`${base}${path}`, { ...options, cache: 'no-store' });
   if (!response.ok) {
     const body: unknown = await response.json().catch(() => null);
     const message = body && typeof body === 'object' && 'errMessage' in body && typeof body.errMessage === 'string'
@@ -69,10 +68,3 @@ export const onlineConfApi = {
     return request<{ history: HistoryEntry[] }>(`/history?${params}`).then((result) => result.history);
   },
 };
-
-// Runtime stays separate from admin routes and is not wired into the storefront yet.
-export async function getRuntimeFrontend(): Promise<RuntimeFrontend> {
-  const response = await authorizedFetch('/onlineconf/runtime/frontend');
-  if (!response.ok) throw new Error(`HTTP ${response.status}`);
-  return response.json() as Promise<RuntimeFrontend>;
-}

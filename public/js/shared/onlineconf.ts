@@ -1,4 +1,4 @@
-﻿import { authorizedFetch, getCurrentUser } from './auth.js';
+import { authorizedFetch, getCurrentUser } from './auth.js';
 
 const defaults = {
   minOrderAmount: 1000,
@@ -15,6 +15,7 @@ let userId: string | undefined;
 let requestNumber = 0;
 
 export function watchSettings(page: Element, update: () => void): void {
+  for (const entry of pages.keys()) if (!entry.isConnected) pages.delete(entry);
   pages.set(page, update);
 }
 
@@ -28,7 +29,23 @@ function updatePages(): void {
   }
 }
 
-export async function loadSettings(): Promise<void> {
+let pendingSettings: Promise<void> | undefined;
+let pendingUser: string | undefined;
+
+export function loadSettings(): Promise<void> {
+  for (const entry of pages.keys()) if (!entry.isConnected) pages.delete(entry);
+  if (typeof document !== 'undefined' && document.hidden) return Promise.resolve();
+  const currentUser = getCurrentUser()?.userId;
+  if (pendingSettings && pendingUser === currentUser) return pendingSettings;
+  pendingUser = currentUser;
+  const pending = fetchSettings().finally(() => {
+    if (pendingSettings === pending) pendingSettings = undefined;
+  });
+  pendingSettings = pending;
+  return pending;
+}
+
+async function fetchSettings(): Promise<void> {
   requestNumber += 1;
   const thisRequest = requestNumber;
   const thisUser = getCurrentUser()?.userId;
@@ -44,6 +61,7 @@ export async function loadSettings(): Promise<void> {
 
   try {
     const response = await authorizedFetch('/onlineconf/runtime/frontend', {
+      cache: 'no-store',
       signal: AbortSignal.timeout(8000),
     });
 

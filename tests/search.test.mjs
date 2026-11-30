@@ -32,6 +32,11 @@ globalThis.fetch = async (url, options = {}) => {
   const path = String(url);
   if (path.startsWith('file:')) return new Response(readFileSync(new URL(path), 'utf8'));
   requests.push({ path, options });
+  if (path.startsWith('/api/v1/categories/search?')) {
+    if (categoriesFail) return new Response(null, { status: 503 });
+    return Response.json({ categories: ['Телефоны', 'Телевизоры', 'Телеаксессуары', 'Телекамеры'].map((category) => ({ category })) });
+  }
+  if (path.startsWith('/api/v1/sellers/search?')) return Response.json({ sellers: [] });
   if (path === '/api/v1/categories/') {
     categoryRequests += 1;
     if (categoriesFail) return new Response(null, { status: 503 });
@@ -71,7 +76,7 @@ test('debounce, minimum length, errors and retry with cached categories', async 
   await tick();
   assert.match(app.textContent, /Не удалось загрузить товары/);
   assert.match(app.textContent, /Не удалось загрузить категории/);
-  assert.equal(requests[0].path, '/api/v1/products?query=%D1%82%D0%B5%D0%BB&limit=5');
+  assert.equal(requests[0].path, '/api/v1/products/search?query=%D1%82%D0%B5%D0%BB&limit=5');
   assert.equal(requests[0].options.credentials, 'include');
   categoriesFail = false;
   productResponse = () => Response.json({ products: Array.from({ length: 7 }, (_, i) => ({ id: i + 1, name: '<img src=x>' })) });
@@ -86,10 +91,11 @@ test('debounce, minimum length, errors and retry with cached categories', async 
   assert.equal(app.querySelector('[data-category]').dataset.category, 'Телефоны');
   await getCategories();
   await getCategories();
-  assert.equal(categoryRequests, 2);
+  assert.equal(categoryRequests, 1);
 });
 
 test('late responses cannot replace a newer query or reopen a dismissed panel', async (t) => {
+  categoriesFail = true;
   t.mock.timers.enable({ apis: ['setTimeout'] });
   let resolveOld;
   productResponse = () => new Promise((resolve) => { resolveOld = resolve; });
@@ -104,7 +110,7 @@ test('late responses cannot replace a newer query or reopen a dismissed panel', 
   resolveOld(Response.json({ products: [{ id: 1, name: 'Старый' }] }));
   await tick();
   assert.equal(app.querySelector('[data-product-link]').textContent, 'Новый');
-  assert.equal(app.querySelector('[aria-labelledby="search-categories-title"]').hidden, true);
+  assert.match(app.querySelector('[data-search-categories-status]').textContent, /Не удалось загрузить категории/);
   field.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
   assert.equal(app.querySelector('.site-header__suggestions').hidden, true);
   input('ещё');

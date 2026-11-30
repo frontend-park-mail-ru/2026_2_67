@@ -450,7 +450,6 @@ export function renderCatalogPage(app: HTMLElement, sortBy = 'new'): void {
 
     const historyState = { ...window.history.state, catalogEntry: entryId };
     window.history.replaceState(historyState, '');
-    window.history.scrollRestoration = 'manual';
   });
 
   const currentUser = getCurrentUser();

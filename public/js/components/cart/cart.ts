@@ -65,6 +65,7 @@ export function initCart(page: Element, userId: string | undefined, onCartChange
   let validityTimer: ReturnType<typeof setInterval> | undefined;
   let validityRequestVersion = 0;
   let validityIndicator = false;
+  let validityPending = false;
 
   function getItems(): CartItem[] {
     return cart?.items ?? [];
@@ -92,7 +93,7 @@ export function initCart(page: Element, userId: string | undefined, onCartChange
   }
 
   function canCheckout(): boolean {
-    return settings.checkoutEnabled && hasItems() && getMinOrderRemaining() === 0 && !isBusy();
+    return settings.checkoutEnabled && hasItems() && getMinOrderRemaining() === 0 && !isBusy() && !validityIndicator && !validityError;
   }
 
   function getMinOrderRemaining(): number {
@@ -153,12 +154,7 @@ export function initCart(page: Element, userId: string | undefined, onCartChange
   }
 
   function getAvailableCount(productId: number): number | undefined {
-    const updated = updatedAvailableCounts.get(productId);
-    if (updated !== undefined) return updated;
-    const product: unknown = rememberedProduct(productId);
-    const count = typeof product === 'object' && product !== null && 'availableCount' in product
-      ? (product as { availableCount?: unknown }).availableCount : undefined;
-    return typeof count === 'number' && Number.isInteger(count) && count >= 0 ? count : undefined;
+    return updatedAvailableCounts.get(productId);
   }
 
   function itemFromProduct(productId: number, count: number): CartItem {
@@ -206,17 +202,20 @@ export function initCart(page: Element, userId: string | undefined, onCartChange
     } catch {
       if (loadVersion !== cartLoadVersion) return;
       cart = null;
+      failPendingMutations();
       errorMessage = 'Не удалось загрузить корзину. Обновите страницу и попробуйте снова.';
     }
     updatePage(null);
   }
 
   async function checkValidity(): Promise<void> {
-    if (!userId) return;
+    if (!userId || document.hidden || validityPending || !page.isConnected) return;
+    validityPending = true;
     const requestVersion = ++validityRequestVersion;
     try {
        const validity = await getBasketValidity(userId);
-       if (requestVersion !== validityRequestVersion) return;
+       if (requestVersion !== validityRequestVersion || !page.isConnected) return;
+       updatedAvailableCounts.clear();
        for (const { id, newAvailableCount } of validity.products) updatedAvailableCounts.set(id, newAvailableCount);
        setUnavailableProducts(userId, validity.products);
        validityError = false;
@@ -227,8 +226,10 @@ export function initCart(page: Element, userId: string | undefined, onCartChange
     } catch {
       if (requestVersion !== validityRequestVersion) return;
       validityError = true;
+    } finally {
+      validityPending = false;
     }
-    if (!validityError) updatePage(null);
+    if (page.isConnected) updatePage(null);
   }
 
   function shakeValidityIndicator(): void {
@@ -259,7 +260,11 @@ export function initCart(page: Element, userId: string | undefined, onCartChange
   }
 
   async function flushProduct(productId: number, target: number, version: number): Promise<void> {
-    if (!userId || !cart) return;
+    if (!userId || !cart) {
+      pendingCounts.delete(productId);
+      settleMutation(productId, version, false);
+      return;
+    }
     const currentCount = committedItems.get(productId)?.quantity ?? 0;
     activeRequests += 1;
     updatePage(productId);
@@ -304,8 +309,19 @@ export function initCart(page: Element, userId: string | undefined, onCartChange
     }
   }
 
+  function failPendingMutations(): void {
+    for (const timer of timers.values()) clearTimeout(timer);
+    timers.clear();
+    for (const productId of mutationWaiters.keys()) settleMutation(productId, Infinity, false);
+    pendingCounts.clear();
+  }
+
   async function drainMutations(): Promise<void> {
-    if (mutationRunning || !userId || !cart) return;
+    if (mutationRunning) return;
+    if (!userId || !cart) {
+      failPendingMutations();
+      return;
+    }
     const ready = [...pendingCounts.entries()].find(([productId]) => !timers.has(productId));
     if (!ready) return;
     mutationRunning = true;
@@ -485,9 +501,18 @@ export function initCart(page: Element, userId: string | undefined, onCartChange
     renderCart();
     loadCart();
     void checkValidity();
+    const onVisibility = () => {
+      if (!page.isConnected) {
+        document.removeEventListener('visibilitychange', onVisibility);
+        return;
+      }
+      if (!document.hidden) void checkValidity();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
     validityTimer = setInterval(() => {
       if (!page.isConnected) {
         if (validityTimer) clearInterval(validityTimer);
+        document.removeEventListener('visibilitychange', onVisibility);
         return;
       }
       void checkValidity();

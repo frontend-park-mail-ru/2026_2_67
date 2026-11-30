@@ -42,7 +42,7 @@ function basketPath(userId: string): string {
 }
 
 async function requestBasket(path: string, options?: RequestInit): Promise<Response> {
-  const response = await authorizedFetch(path, options);
+  const response = await authorizedFetch(path, { ...options, cache: 'no-store' });
   if (!response.ok) {
     const responseBody = await response.text().catch(() => null);
     throw new BasketRequestError(response.status, options?.method ?? 'GET', responseBody);

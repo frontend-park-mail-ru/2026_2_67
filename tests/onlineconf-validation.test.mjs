@@ -6,6 +6,13 @@ test('config types and flag rules follow the OnlineConf contract', () => {
   assert.equal(validateValue('number', '1000'), 1000);
   assert.throws(() => validateValue('number', '"1000"'));
   assert.deepEqual(validateValue('array', '[1,2]'), [1, 2]);
+  const originalError = console.error;
+  console.error = () => {};
+  try {
+    assert.throws(() => validateValue('json', '{'), /Введите корректное значение в формате JSON/);
+  } finally {
+    console.error = originalError;
+  }
   assert.deepEqual(parseIds('1, 42'), [1, 42]);
   assert.deepEqual(parseIds('1\n42'), [1, 42]);
   assert.throws(() => parseIds('email'));

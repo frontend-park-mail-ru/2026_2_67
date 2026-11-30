@@ -19,12 +19,12 @@ export function initCatalogFilters(page: HTMLElement, category: string | null, s
   const visibleCount = 6;
   function addOption(list: HTMLElement, name: string, value: string, checked: boolean): void {
     const label = document.createElement('label');
-    const checkbox = document.createElement('input');
-    checkbox.type = 'checkbox';
-    checkbox.name = name;
-    checkbox.value = value;
-    checkbox.checked = checked;
-    label.append(checkbox, document.createTextNode(value));
+    const radio = document.createElement('input');
+    radio.type = 'radio';
+    radio.name = name;
+    radio.value = value;
+    radio.checked = checked;
+    label.append(radio, document.createTextNode(value));
     list.append(label);
   }
 
@@ -100,16 +100,10 @@ export function initCatalogFilters(page: HTMLElement, category: string | null, s
     if (!category) categoryList.textContent = '';
     const others = categories.filter((item) => item.category !== category);
     others.forEach((item) => addOption(categoryList, 'category', item.category,
-      initial.getAll('category').includes(item.category)));
+      !category && initial.get('category') === item.category));
     updateCategories();
   }).catch(() => {
     if (page.isConnected && !category) categoryList.textContent = 'Не удалось загрузить категории.';
-  });
-  categoryList.addEventListener('change', (event) => {
-    if (!(event.target instanceof HTMLInputElement) || !event.target.checked) return;
-    categoryList.querySelectorAll<HTMLInputElement>('input').forEach((input) => {
-      if (input !== event.target) input.checked = false;
-    });
   });
 
   let scaleMin = 0;
@@ -184,12 +178,6 @@ export function initCatalogFilters(page: HTMLElement, category: string | null, s
     addOption(sellers, 'seller', seller, true);
     updateSellers();
   }
-  if (seller) sellers.addEventListener('change', (event) => {
-    if (!(event.target instanceof HTMLInputElement) || !event.target.checked) return;
-    sellers.querySelectorAll<HTMLInputElement>('input').forEach((input) => {
-      if (input !== event.target) input.checked = false;
-    });
-  });
   void (async () => {
     try {
       const found: { id: number; name: string }[] = [];
@@ -218,7 +206,7 @@ export function initCatalogFilters(page: HTMLElement, category: string | null, s
       if (!page.isConnected) return;
       const others = found.filter((item) => item.name !== seller);
       others.forEach((item) => addOption(sellers, 'seller', item.name,
-        initial.getAll('seller').includes(item.name)));
+        !seller && initial.get('seller') === item.name));
       updateSellers();
     } catch {
       if (page.isConnected && !seller) sellers.textContent = 'Не удалось загрузить продавцов.';

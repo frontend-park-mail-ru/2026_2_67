@@ -22,6 +22,7 @@ function requireApp(): HTMLElement {
 }
 
 const app = requireApp();
+const previousScrollRestoration = window.history.scrollRestoration;
 const closeSearch = initSearch(app);
 initWinterMode();
 
@@ -72,6 +73,7 @@ function renderCurrentRoute(): void {
   if (requiresAuthentication(window.location.pathname, getCurrentUser())) {
     window.history.replaceState({}, '', '/login');
   }
+  window.history.scrollRestoration = window.location.pathname === '/' ? 'manual' : previousScrollRestoration;
 
   const productId = productIdFromPath(window.location.pathname);
   if (productId !== null) {
@@ -239,6 +241,7 @@ async function startApplication(): Promise<void> {
     });
     await restoreSession();
     window.setInterval(loadSettings, 15000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) void loadSettings(); });
     renderCurrentRoute();
   } catch {
     app.textContent = 'Не удалось загрузить приложение. Обновите страницу.';

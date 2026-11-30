@@ -118,3 +118,20 @@ test('admin session restores without a buyer profile', async () => {
   assert.equal(getCurrentUser()?.userId, '42');
   assert.equal(profileRequests, 0);
 });
+
+test('F5 uses refresh userId when the JWT identity claim changes', async () => {
+  await logout();
+  const changedToken = `x.${Buffer.from(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 60, sub: 73 })).toString('base64url')}.x`;
+  globalThis.fetch = async (url, options) => {
+    if (String(url).endsWith('/auth/refresh')) return Response.json({ accessToken: changedToken, userId: 73 });
+    if (String(url).endsWith('/profile')) {
+      assert.match(String(url), /buyers\/73\/profile$/);
+      return Response.json({ name: 'Restored', telephone: '' });
+    }
+    assert.equal(options.cache, undefined);
+    return new Response(null, { status: 200 });
+  };
+  assert.equal((await restoreSession()).name, 'Restored');
+  assert.equal(getCurrentUser().userId, '73');
+  await authorizedFetch('/products');
+});

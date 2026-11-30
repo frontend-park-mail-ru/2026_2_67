@@ -188,7 +188,7 @@ test('query shows only backend categories and reveals more after six', async () 
   assert.equal(app.querySelectorAll('[data-filter-categories] label:not([hidden])').length, 8);
 });
 
-test('applied sellers stay visible while other sellers move under more', async () => {
+test('only one applied seller stays visible while other sellers move under more', async () => {
   window.history.replaceState({}, '', '/?query=Book');
   renderCatalogPage(app);
   await tick();
@@ -198,13 +198,13 @@ test('applied sellers stay visible while other sellers move under more', async (
   form.querySelector('[data-sellers] input[value="Seller 2"]').click();
   form.querySelector('[data-sellers] input[value="Seller 8"]').click();
   form.dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true }));
-  assert.deepEqual([...form.querySelectorAll('[data-sellers] label:not([hidden]) input')].map((input) => input.value), ['Seller 2', 'Seller 8']);
+  assert.deepEqual([...form.querySelectorAll('[data-sellers] label:not([hidden]) input')].map((input) => input.value), ['Seller 8']);
   assert.equal(app.querySelector('[data-seller-toggle]').textContent, 'Показать ещё');
-  assert.deepEqual(new URL(window.location.href).searchParams.getAll('seller'), ['Seller 2', 'Seller 8']);
+  assert.deepEqual(new URL(window.location.href).searchParams.getAll('seller'), ['Seller 8']);
   app.querySelector('[data-seller-toggle]').click();
   assert.equal(app.querySelectorAll('[data-sellers] label:not([hidden])').length, 9);
   app.querySelector('[data-seller-toggle]').click();
-  assert.equal(app.querySelectorAll('[data-sellers] label:not([hidden])').length, 2);
+  assert.equal(app.querySelectorAll('[data-sellers] label:not([hidden])').length, 1);
 });
 
 test('category and seller entry show one option and put alternatives under more', async () => {

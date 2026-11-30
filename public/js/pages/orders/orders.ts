@@ -145,7 +145,9 @@ function orderView(order: Order) {
 export async function renderOrdersPage(app: HTMLElement): Promise<void> {
   const user = getCurrentUser();
   app.innerHTML = ordersPageTemplate({ user, isOrders: true });
-  initCart(app, user?.userId);
+  const page = app.querySelector('.orders-page');
+  if (!(page instanceof HTMLElement)) throw new Error('Страница заказов не найдена.');
+  initCart(page, user?.userId);
   const list = app.querySelector('.orders-page__list');
   const filters = app.querySelector('.orders-page__filters');
   const loading = app.querySelector('.orders-page__loading');
@@ -286,7 +288,8 @@ export async function renderOrdersPage(app: HTMLElement): Promise<void> {
       if (!list.isConnected || requestGeneration !== generation || requestController.signal.aborted) return;
       failed = true;
       loading.className = 'orders-page__loading orders-page__error';
-      loading.textContent = error instanceof Error ? error.message : 'Не удалось загрузить заказы.';
+      console.error('Не удалось загрузить заказы:', error);
+      loading.textContent = 'Не удалось загрузить заказы';
       more.textContent = 'Попробовать снова';
       more.hidden = false;
     } finally {
