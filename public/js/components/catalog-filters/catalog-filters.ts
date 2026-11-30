@@ -193,6 +193,7 @@ export function initCatalogFilters(page: HTMLElement, category: string | null, s
   void (async () => {
     try {
       const found: { id: number; name: string }[] = [];
+      const seenIds = new Set<number>();
       for (let offset = 0; page.isConnected; offset += 30) {
         const params = new URLSearchParams({ limit: '30', offset: String(offset) });
 
@@ -205,8 +206,14 @@ export function initCatalogFilters(page: HTMLElement, category: string | null, s
         const batch = data.sellers.filter((item: unknown): item is { id: number; name: string } =>
           typeof item === 'object' && item !== null && 'id' in item && Number.isInteger(item.id)
           && 'name' in item && typeof item.name === 'string');
-        found.push(...batch);
-        if (data.sellers.length < 30) break;
+        let hasNewSellers = false;
+        for (const item of batch) {
+          if (seenIds.has(item.id)) continue;
+          seenIds.add(item.id);
+          found.push(item);
+          hasNewSellers = true;
+        }
+        if (!hasNewSellers || data.sellers.length < 30) break;
       }
       if (!page.isConnected) return;
       const others = found.filter((item) => item.name !== seller);

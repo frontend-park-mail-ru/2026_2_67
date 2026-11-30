@@ -56,9 +56,9 @@ export async function loadSettings(): Promise<void> {
     if (thisUser !== getCurrentUser()?.userId) return;
     if (!data?.configs || !data?.flags) return;
 
-    const amount = data.configs.min_order_amount ?? 0;
-    const checkout = data.flags.checkout_enabled ?? false;
-    const reviews = data.flags.reviews_enabled ?? false;
+    const amount = data.configs.min_order_amount ?? settings.minOrderAmount;
+    const checkout = data.flags.checkout_enabled ?? settings.checkoutEnabled;
+    const reviews = data.flags.reviews_enabled ?? settings.reviewsEnabled;
 
     if (typeof amount !== 'number') return;
     if (!Number.isFinite(amount) || amount < 0) return;

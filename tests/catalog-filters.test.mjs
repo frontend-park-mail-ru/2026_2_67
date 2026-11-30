@@ -266,3 +266,32 @@ test('discount card uses backend prices and plain card has no sale markup', asyn
   assert.equal(app.querySelector('.product-card__discount'), null);
   assert.equal(app.querySelector('.product-card__old-price'), null);
 });
+
+test('seller pagination skips duplicate IDs and stops on a repeated batch', async () => {
+  const originalFetch = globalThis.fetch;
+  const offsets = [];
+  globalThis.fetch = async (url, options) => {
+    const path = String(url);
+    if (!path.startsWith('/api/v1/sellers')) return originalFetch(url, options);
+    const offset = Number(new URL(path, 'http://localhost').searchParams.get('offset'));
+    offsets.push(offset);
+    if (offsets.length > 3) throw new Error('Pagination did not stop');
+    const start = offset === 0 ? 1 : 16;
+    return Response.json({
+      sellers: Array.from({ length: 30 }, (_, index) => ({
+        id: start + index, name: 'Seller ' + (start + index),
+      })),
+    });
+  };
+  try {
+    renderCatalogPage(app);
+    for (let attempt = 0; attempt < 10; attempt += 1) await tick();
+    assert.deepEqual(offsets, [0, 30, 60]);
+    const values = [...app.querySelectorAll('[data-sellers] input')].map(input => input.value);
+    assert.equal(values.length, 45);
+    assert.equal(new Set(values).size, 45);
+    assert.ok(values.includes('Seller 45'));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

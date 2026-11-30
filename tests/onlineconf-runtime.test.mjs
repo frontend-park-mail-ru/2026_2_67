@@ -48,8 +48,8 @@ test('settings updates active pages and retains confirmed settings on failure', 
   page.remove();
   globalThis.fetch = async () => Response.json({ configs: {}, flags: {} });
   await loadSettings();
-  assert.equal(settings.minOrderAmount, 0);
-  assert.equal(settings.checkoutEnabled, false);
-  assert.equal(settings.reviewsEnabled, false);
+  assert.equal(settings.minOrderAmount, 800);
+  assert.equal(settings.checkoutEnabled, true);
+  assert.equal(settings.reviewsEnabled, true);
   assert.equal(calls, 2);
 });
