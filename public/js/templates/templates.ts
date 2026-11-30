@@ -22,6 +22,7 @@ export let productCardTemplate: Template;
 export let productPageTemplate: Template;
 export let productDetailTemplate: Template;
 export let productReviewsTemplate: Template;
+export let productReviewItemsTemplate: Template;
 export let profileTemplate: Template;
 export let signupTemplate: Template;
 
@@ -66,6 +67,9 @@ export async function loadTemplates() {
 
   productCartControlsTemplate = await loadTemplate('product-cart-controls');
   Handlebars.registerPartial('productCartControls', productCartControlsTemplate);
+
+  productReviewItemsTemplate = await loadTemplate('product-review-items');
+  Handlebars.registerPartial('productReviewItems', productReviewItemsTemplate);
 
   const reviewsResponse = await fetch(new URL('./product-reviews.hbs', import.meta.url));
   if (!reviewsResponse.ok) throw new Error(`Не удалось загрузить шаблон отзывов: ${reviewsResponse.status}`);

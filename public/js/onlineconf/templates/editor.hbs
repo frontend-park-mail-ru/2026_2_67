@@ -1,6 +1,5 @@
-{{#if demo}}<p role="status">Демо: изменения хранятся только в памяти вкладки.</p>{{/if}}
 <section id="editor" {{#if editing}}class="editing"{{/if}}>
-  <a href="/onlineconf/{{suffix}}" data-route>← К списку</a><h1>{{#if editing}}Редактирование ключа{{else}}Создание ключа{{/if}}</h1>
+  <a href="/onlineconf/" data-route>← К списку</a><h1>{{#if editing}}Редактирование ключа{{else}}Создание ключа{{/if}}</h1>
   <div class="editor-layout">
     <form data-editor novalidate>
       <section class="panel block"><h2>Сведения о ключе</h2>
@@ -22,7 +21,7 @@
           <label>Исключить<textarea id="exclude" name="blacklist" aria-describedby="ids-hint">{{blacklist}}</textarea></label></div>
         </section>
       </fieldset>
-      <div class="actions"><a href="/onlineconf/{{suffix}}" data-route>Отмена</a>{{#if editing}}<button type="button" data-delete>Удалить</button>{{/if}}<button type="submit">Сохранить</button></div>
+      <div class="actions"><a href="/onlineconf/" data-route>Отмена</a>{{#if editing}}<button type="button" data-delete>Удалить</button>{{/if}}<button type="submit">Сохранить</button></div>
       <p role="alert" data-error></p>
     </form>
     {{#if editing}}<aside id="details" class="panel" aria-label="Сведения о сохранённом ключе">

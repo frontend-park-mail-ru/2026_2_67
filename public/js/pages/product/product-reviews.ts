@@ -1,6 +1,6 @@
 import type { ApiProduct } from '../../data/map-api-product.js';
 import { authorizedFetch, avatarSource } from '../../shared/auth.js';
-import { productReviewsTemplate } from '../../templates/templates.js';
+import { productReviewsTemplate, productReviewItemsTemplate } from '../../templates/templates.js';
 import { fetchProduct } from './load-product.js';
 import { settings, watchSettings } from '../../shared/onlineconf.js';
 
@@ -124,6 +124,16 @@ export function initProductReviews(container: HTMLElement, product: ApiProduct, 
     observer = new IntersectionObserver(onScroll, { rootMargin: '300px' });
   }
 
+  function updateLoadButton(): void {
+    observer?.disconnect();
+    const button = container.querySelector<HTMLButtonElement>('[data-reviews-load]');
+    if (!button) return;
+    button.disabled = loading;
+    button.hidden = !loading && !failed && !data?.nextCursor;
+    button.textContent = loading ? 'Загрузка…' : failed ? 'Повторить загрузку отзывов' : 'Показать ещё';
+    if (!loading && !failed && data?.nextCursor) observer?.observe(button);
+  }
+
   function render(): void {
     observer?.disconnect();
     if (!container.isConnected) return;
@@ -135,12 +145,7 @@ export function initProductReviews(container: HTMLElement, product: ApiProduct, 
     });
     if (sortFocused) container.querySelector<HTMLInputElement>('[data-review-sort]:checked')?.focus({ preventScroll: true });
 
-    if (loading || failed || !data?.nextCursor) return;
-
-    const loadMoreButton = container.querySelector('[data-reviews-load]');
-    if (loadMoreButton) {
-      observer?.observe(loadMoreButton);
-    }
+    updateLoadButton();
   }
   async function load(append = false): Promise<void> {
     if (append && (loading || !data?.nextCursor)) {
@@ -151,7 +156,8 @@ export function initProductReviews(container: HTMLElement, product: ApiProduct, 
     if (!append) data = undefined;
     loading = true;
     failed = false;
-    render();
+    if (append) updateLoadButton();
+    else render();
     try {
       const params = new URLSearchParams({ sortBy });
       if (cursor) params.set('cursor', cursor);
@@ -163,13 +169,28 @@ export function initProductReviews(container: HTMLElement, product: ApiProduct, 
       if (!response.ok) throw new Error(`Не удалось загрузить отзывы: ${response.status}`);
       const result: unknown = await response.json();
       if (!isProductReviews(result) || (cursor && result.nextCursor === cursor)) throw new Error('Неверный формат отзывов.');
-      if (current === request) data = { reviews: [...(data?.reviews ?? []), ...result.reviews], nextCursor: result.nextCursor };
+      if (current !== request || !container.isConnected) return;
+      const existingIds = new Set(data?.reviews.map((review) => review.buyerId));
+      const newReviews = result.reviews.filter((review) => {
+        if (existingIds.has(review.buyerId)) return false;
+        existingIds.add(review.buyerId);
+        return true;
+      });
+      data = { reviews: [...(data?.reviews ?? []), ...newReviews], nextCursor: result.nextCursor };
+      if (append) {
+        const items = container.querySelector('[data-review-items]');
+        if (newReviews.some((review) => review.review.trim())) items?.querySelector('.product-reviews__empty')?.remove();
+        const view = productReviewsView(product, { reviews: newReviews, nextCursor: result.nextCursor }, false, sortBy);
+        // Шаблон экранирует пользовательский текст перед вставкой.
+        items?.insertAdjacentHTML('beforeend', productReviewItemsTemplate({ reviews: { ...view, append: true } }));
+      }
     } catch {
       if (current === request) failed = true;
     } finally {
       if (current === request) {
         loading = false;
-        render();
+        if (append) updateLoadButton();
+        else render();
       }
     }
   }

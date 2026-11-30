@@ -1,17 +1,15 @@
 import Handlebars from 'handlebars';
 import { restoreAccessToken } from '../shared/auth.js';
-import { onlineConfApi, type Config, type Entry, type FeatureFlag, type FlagInput, type HistoryEntry, type Kind, type ValueType } from './api.js';
-import { demoApi, draft } from './demo-api.js';
+import { onlineConfApi, type Entry, type FlagInput, type HistoryEntry, type Kind, type ValueType } from './api.js';
 import { accessError, startLogin } from './login.js';
 import { parseIds, validateConfig, validateFlag, validateValue } from './validate.js';
 
 const app = document.querySelector<HTMLElement>('#onlineconf-app');
 if (!app) throw new Error('OnlineConf root not found');
-const demo = new URLSearchParams(location.search).has('demo');
 const templateNames = ['layout', 'login', 'list', 'editor'] as const;
 type TemplateName = typeof templateNames[number];
 const templates = {} as Record<TemplateName, Handlebars.TemplateDelegate>;
-let authorized = demo;
+let authorized = false;
 let entries: Entry[] = [];
 let selected: Entry | null = null;
 let q = '';
@@ -39,7 +37,6 @@ function currentRoute(): { kind: Kind | null; id: number; create: boolean } {
   if (match) return { kind: match[1] as Kind, id: Number(match[2]), create: false };
   return { kind: null, id: 0, create: path === '/onlineconf/new' };
 }
-function suffix(): string { return demo ? '?demo' : ''; }
 function navigate(path: string): void {
   history.pushState({}, '', path);
   void render();
@@ -55,8 +52,8 @@ function showLogin(message = ''): void {
 }
 async function loadEntries(): Promise<Entry[]> {
   const [configs, flags] = await Promise.all([
-    demo ? demoApi.list('configs') : onlineConfApi.list('configs'),
-    demo ? demoApi.list('flags') : onlineConfApi.list('flags'),
+    onlineConfApi.list('configs'),
+    onlineConfApi.list('flags'),
   ]);
   return [...configs, ...flags];
 }
@@ -110,17 +107,21 @@ async function render(): Promise<void> {
     if (route.id && !selected) { screen().innerHTML = '<p role="alert">Ключ не найден.</p><a href="/onlineconf/" data-route>К списку</a>'; return; }
     if (route.id || route.create) {
       const kind = route.kind ?? 'configs';
-      const entry = selected ?? draft(kind);
+      const entry = selected ?? {
+        id: 0, key: '', scope: 'frontend', description: '', createdAt: '', updatedAt: '',
+        ...(kind === 'configs'
+          ? { valueType: 'json' as const, value: null }
+          : { enabled: false, rolloutPercent: 0, whitelist: [], blacklist: [] }),
+      };
       const isConfig = 'valueType' in entry;
       let historyEntries: HistoryEntry[] = [];
       if (selected) {
-        try { historyEntries = demo ? await demoApi.history(isConfig ? 'config' : 'flag', entry.id)
-          : await onlineConfApi.history(isConfig ? 'config' : 'flag', entry.id); }
+        try { historyEntries = await onlineConfApi.history(isConfig ? 'config' : 'flag', entry.id); }
         catch { /* The editor remains usable when history is unavailable. */ }
       }
       if (current !== version) return;
       screen().innerHTML = templates.editor({
-        demo, suffix: suffix(), entry, editing: Boolean(selected), isConfig,
+        entry, editing: Boolean(selected), isConfig,
         createdDate: formatDate(entry.createdAt),
         updatedDate: formatDate(entry.updatedAt),
         kindLabel: isConfig ? 'Config' : 'Feature Flag',
@@ -133,11 +134,11 @@ async function render(): Promise<void> {
       return;
     }
     screen().innerHTML = templates.list({
-      demo, suffix: suffix(), q, configsSelected: kindFilter === 'configs', flagsSelected: kindFilter === 'flags',
+      q, configsSelected: kindFilter === 'configs', flagsSelected: kindFilter === 'flags',
       scopes: [...new Set(entries.map((entry) => entry.scope))].sort().map((name) => ({ name, selected: name === scope })),
       rows: entries.map((entry) => ({ ...entry, kind: 'valueType' in entry ? 'config' : 'flag',
         label: 'valueType' in entry ? 'Config' : 'Feature Flag', display: display(entry),
-        url: `/onlineconf/${'valueType' in entry ? 'configs' : 'flags'}/${entry.id}${suffix()}` })),
+        url: `/onlineconf/${'valueType' in entry ? 'configs' : 'flags'}/${entry.id}` })),
     });
     applyFilters();
   } catch (error) {
@@ -155,8 +156,8 @@ app.addEventListener('click', (event) => {
   if (event.target.closest('[data-delete]') && selected && !saving && confirm('Удалить ключ?')) {
     saving = true;
     const kind: Kind = 'valueType' in selected ? 'configs' : 'flags';
-    void (demo ? demoApi.remove(kind, selected.id) : onlineConfApi.remove(kind, selected.id))
-      .then(() => navigate(`/onlineconf/${suffix()}`))
+    void onlineConfApi.remove(kind, selected.id)
+      .then(() => navigate(`/onlineconf/`))
       .catch((error: unknown) => showError(errorText(error)))
       .finally(() => { saving = false; });
     return;
@@ -219,7 +220,7 @@ app.addEventListener('submit', async (event) => {
     if (!output) return;
     if (!Number.isSafeInteger(userId) || userId <= 0) { output.textContent = 'Укажите положительный ID пользователя.'; return; }
     try {
-      const result = demo ? await demoApi.evaluate(selected, userId) : await onlineConfApi.evaluate(selected.id, userId);
+      const result = await onlineConfApi.evaluate(selected.id, userId);
       output.textContent = `${result.enabled ? 'Включён' : 'Выключен'} · ${result.reason} · группа ${result.bucket}`;
     } catch (error) { output.textContent = errorText(error); }
     return;
@@ -236,19 +237,17 @@ app.addEventListener('submit', async (event) => {
     if (kind === 'configs') {
       const valueType = value(form, 'valueType') as ValueType;
       const input = validateConfig({ key, scope: entryScope, description, valueType, value: validateValue(valueType, value(form, 'value')) });
-      if (demo) await demoApi.save(kind, { ...draft(kind), ...input, id: selected?.id ?? 0 } as Config);
-      else if (selected) await onlineConfApi.update(selected.id, { valueType, value: input.value, description });
+      if (selected) await onlineConfApi.update(selected.id, { valueType, value: input.value, description });
       else await onlineConfApi.create(input);
     } else {
       const input: FlagInput = validateFlag({ key, scope: entryScope, description,
         enabled: (form.elements.namedItem('enabled') as HTMLInputElement).checked,
         rolloutPercent: Number(value(form, 'rolloutPercent')),
         whitelist: parseIds(value(form, 'whitelist')), blacklist: parseIds(value(form, 'blacklist')) });
-      if (demo) await demoApi.save(kind, { ...draft(kind), ...input, id: selected?.id ?? 0 } as FeatureFlag);
-      else if (selected) await onlineConfApi.updateFlag(selected.id, input);
+      if (selected) await onlineConfApi.updateFlag(selected.id, input);
       else await onlineConfApi.createFlag(input);
     }
-    navigate(`/onlineconf/${suffix()}`);
+    navigate(`/onlineconf/`);
   } catch (error) {
     showError(errorText(error));
     if (submit) submit.disabled = false;
@@ -257,7 +256,6 @@ app.addEventListener('submit', async (event) => {
 window.addEventListener('popstate', () => { void render(); });
 
 async function start(): Promise<void> {
-  if (demo) { await render(); return; }
   app!.innerHTML = '<p role="status">Проверяем доступ…</p>';
   try {
     if (await restoreAccessToken()) {
