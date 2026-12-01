@@ -15,6 +15,7 @@ const VALIDITY_INTERVAL_MS = 5000;
 
 export interface CartController {
   getProductQuantity(productId: number): number;
+  getCheckedAvailableCount(productId: number): number | undefined;
   getItems(): CartItem[];
   getDisplayItems(): (CartItem & { stockWarning: string; increaseDisabled: boolean })[];
   isIncreaseDisabled(productId: number): boolean;
@@ -512,6 +513,7 @@ export function initCart(page: Element, userId: string | undefined, onCartChange
 
   return {
     getProductQuantity,
+    getCheckedAvailableCount: (productId) => updatedAvailableCounts.get(productId),
     getItems,
     getDisplayItems,
     isIncreaseDisabled,

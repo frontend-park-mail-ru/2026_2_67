@@ -289,7 +289,10 @@ export function renderCatalogPage(app: HTMLElement, sortBy = 'new'): void {
 
     const quantity = cart.getProductQuantity(productId);
     const template = document.createElement('template');
-    template.innerHTML = createProductCard(product, true, quantity, cart.isIncreaseDisabled(productId), getStockWarning(productId));
+    template.innerHTML = createProductCard(
+      { ...product, availableCount: cart.getCheckedAvailableCount(productId) ?? product.availableCount },
+      true, quantity, cart.isIncreaseDisabled(productId), getStockWarning(productId),
+    );
     const newControls = template.content.querySelector('[data-cart-controls]');
     if (!newControls) throw new Error('Не найдены элементы управления корзиной.');
     if (!oldControls) {
@@ -316,7 +319,9 @@ export function renderCatalogPage(app: HTMLElement, sortBy = 'new'): void {
       return;
     }
 
-    renderProducts(grid, products, cart.getProductQuantity, cart.isIncreaseDisabled, getStockWarning, cart.canUseCart());
+    renderProducts(grid, products.map((product) => ({
+      ...product, availableCount: cart.getCheckedAvailableCount(product.id) ?? product.availableCount,
+    })), cart.getProductQuantity, cart.isIncreaseDisabled, getStockWarning, cart.canUseCart());
 
   }
 
@@ -341,7 +346,9 @@ export function renderCatalogPage(app: HTMLElement, sortBy = 'new'): void {
     products.push(...unique);
     nextCursor = cursor;
     loadMoreWrap.hidden = !nextCursor;
-    if (unique.length) renderProducts(grid, unique, cart.getProductQuantity, cart.isIncreaseDisabled, getStockWarning, cart.canUseCart(), true);
+    if (unique.length) renderProducts(grid, unique.map((product) => ({
+      ...product, availableCount: cart.getCheckedAvailableCount(product.id) ?? product.availableCount,
+    })), cart.getProductQuantity, cart.isIncreaseDisabled, getStockWarning, cart.canUseCart(), true);
     updateProductCount();
   }
 

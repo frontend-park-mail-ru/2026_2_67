@@ -378,6 +378,10 @@ for (const availableCount of [0, 2]) {
     assert.deepEqual(mutations().map(({ path, options }) => ({ path, method: options.method, body: JSON.parse(options.body) })),
       [{ path: '/api/v1/buyers/42/basket/products/9', method: 'PATCH', body: { count: availableCount } }]);
     assert.equal(basket[0]?.count ?? 0, availableCount);
+    if (availableCount === 2) {
+      assert.equal(document.querySelector('.product-page__purchase .product-card__stock-warning').textContent.trim(), 'В наличии: 2 шт.');
+      assert.equal(document.querySelector('.product-bar .product-card__stock-warning').textContent.trim(), 'В наличии: 2 шт.');
+    }
     t.mock.timers.tick(10000);
     await tick();
     assert.equal(mutations().length, 1);
@@ -401,6 +405,22 @@ test('catalog shows the same availability warning as the basket', async (t) => {
   t.mock.timers.tick(5000);
   await tick();
   assert.equal(warning(), '');
+});
+
+test('catalog shows the stock reported by is_valid after reducing the quantity', async () => {
+  basket = [{ id: 9, category: '', name: product.name, pictureUrl: product.pictureUrls[0],
+    price: product.priceResult, discount: 0, priceResult: product.priceResult, count: 3 }];
+  catalogPages = [{ products: [{ ...product, availableCount: 5 }], nextCursor: '' }];
+  validityUnavailable = [{ id: 9, newAvailableCount: 2 }];
+  try {
+    renderCatalogPage(app);
+    await tick();
+    document.querySelector('.product-card__decrease').click();
+    assert.equal(document.querySelector('.product-card__quantity').value, '2');
+    assert.equal(document.querySelector('.product-card__stock-warning').textContent.trim(), 'В наличии: 2 шт.');
+  } finally {
+    catalogPages = null;
+  }
 });
 
 test('catalog warns only after an attempt to exceed available stock', async (t) => {

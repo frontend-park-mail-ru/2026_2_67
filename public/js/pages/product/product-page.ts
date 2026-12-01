@@ -270,12 +270,13 @@ export async function renderProductPage(app: HTMLElement, id: number, navigate: 
         continue;
       }
       const item = cart.getDisplayItems().find((item) => item.id === id);
+      const availableCount = cart.getCheckedAvailableCount(id) ?? mapped.availableCount;
       updateCartMarkup(controls, productCartControlsTemplate({
         title: mapped.title,
         quantity: cart.getProductQuantity(id),
         stockLimited: cart.isIncreaseDisabled(id),
         stockWarning: item?.stockWarning,
-        availableCountLabel: mapped.availableCount === undefined ? '' : `В наличии: ${mapped.availableCount} шт.`,
+        availableCountLabel: availableCount === undefined ? '' : `В наличии: ${availableCount} шт.`,
       }));
     }
   }
