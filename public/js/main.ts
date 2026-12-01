@@ -9,7 +9,6 @@ import { renderOrdersPage } from './pages/orders/orders.js';
 import { renderProductPage } from './pages/product/product-page.js';
 import { renderCategories } from './components/categories/categories.js';
 import { initSearch } from './components/search/search.js';
-import { initWinterMode } from './components/winter-mode.js';
 import { getCurrentUser, logout, restoreSession } from './shared/auth.js';
 import { loadSettings } from './shared/onlineconf.js';
 import { requiresAuthentication } from './shared/route-guards.js';
@@ -23,7 +22,6 @@ function requireApp(): HTMLElement {
 
 const app = requireApp();
 const closeSearch = initSearch(app);
-initWinterMode();
 
 const themeStorageKey = 'vibemarket-theme';
 
