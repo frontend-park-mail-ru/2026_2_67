@@ -126,7 +126,7 @@
 .product-review__author { flex: 1; min-width: 120px; overflow-wrap: anywhere; }
 .product-review__author h3 { margin: 0 0 4px; font-size: 16px; font-weight: 600; }
 .product-review time { font-size: 14px; }
-.product-review__text { margin: 18px 0 0; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+.product-review__text { margin: 18px 0 0; line-height: 1.6; white-space: pre-line; overflow-wrap: anywhere; }
 .product-reviews__stars { display: inline-flex; flex: none; gap: 2px; line-height: 1; font-size: 22px; }
 .product-reviews__star { position: relative; color: var(--vm-border); }
 .product-reviews__star > span { position: absolute; top: 0; left: 0; overflow: hidden; color: #b87500; }
@@ -135,6 +135,7 @@
 .product-reviews__average { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 20px; }
 .product-reviews__average strong { font-size: 40px; line-height: 1.1; }
 .product-reviews__basis { margin: 12px 0 24px; font-size: 14px; }
+.product-reviews__policy { margin: 0 0 24px; color: var(--vm-muted); font-size: 14px; line-height: 1.5; }
 .product-reviews__distribution { display: grid; gap: 12px; padding: 0; margin: 0 0 24px; list-style: none; }
 .product-reviews__distribution li { display: grid; grid-template-columns: 32px minmax(0, 1fr) max-content; align-items: center; gap: 10px; font-size: 14px; }
 .product-reviews__distribution li > span:first-child { white-space: nowrap; }
