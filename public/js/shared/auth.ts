@@ -137,7 +137,7 @@ async function refreshAccessToken(): Promise<boolean> {
       clearSession();
       return false;
     }
-    saveSession({ accessToken: token, userId: readField(result, 'userId') });
+    saveSession({ accessToken: token, userId: undefined });
     return true;
   } catch {
     if (generation === sessionGeneration) clearSession();
@@ -175,6 +175,7 @@ export async function authorizedFetch(path: string, options: RequestInit = {}): 
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
     credentials: 'include',
+    cache: 'no-store',
   });
 
   const sentToken = accessToken;
@@ -202,7 +203,7 @@ export async function loadCurrentUser(): Promise<UserProfile | null> {
   }
 
   const requestedUserId = userId;
-  const response = await authorizedFetch(`/buyers/${encodeURIComponent(userId)}/profile`, { cache: 'no-store' });
+  const response = await authorizedFetch(`/buyers/${encodeURIComponent(userId)}/profile`);
   if (requestedUserId !== userId || !accessToken) return null;
 
   if (!response.ok) {

@@ -1742,11 +1742,6 @@ a:focus-visible, button:focus-visible {
 .profile-page__description {
   white-space: pre-line;
   overflow-wrap: anywhere;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 5;
-  line-clamp: 5;
-  overflow: hidden;
 }
 .profile-page__account,
 .profile-page__security {

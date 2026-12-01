@@ -111,8 +111,7 @@ export function renderCatalogPage(app: HTMLElement, sortBy = 'new'): void {
   if (savedSort && ['new', 'buy-count', 'asc-price', 'desc-price', 'desc-rating', 'asc-rating'].includes(savedSort)) sortBy = savedSort;
   const selectedCategories = searchParams.getAll('category').filter(Boolean);
   const category = selectedCategories.length === 1 ? selectedCategories[0] : null;
-  const selectedSellers = searchParams.getAll('seller').filter(Boolean);
-  const seller = selectedSellers.join(', ') || null;
+  const seller = searchParams.get('seller')?.trim() || null;
   const query = searchParams.get('query')?.trim() ?? '';
   const selectedSeller = !query && !category ? seller : null;
   const advancedCatalog = Boolean(selectedCategories.length || query || seller);
@@ -198,10 +197,10 @@ export function renderCatalogPage(app: HTMLElement, sortBy = 'new'): void {
     if (advancedCatalog && sortBy !== 'new') url.searchParams.set('sortBy', sortBy);
     if (url.href !== window.location.href) window.history.pushState({}, '', url);
   }
-  const setPriceRange = advancedCatalog ? initCatalogFilters(page, category, query, appliedFilters, (filters) => {
+  const setPriceRange = advancedCatalog ? initCatalogFilters(page, category, selectedSeller, query, appliedFilters, (filters) => {
     appliedFilters = filters;
     updateUrl();
-    if (filters.get('category') !== category || (selectedSeller && filters.getAll('seller').join('\n') !== selectedSellers.join('\n'))) {
+    if (filters.get('category') !== category || (selectedSeller && filters.get('seller') !== selectedSeller)) {
       renderCatalogPage(app, sortBy);
       return;
     }
@@ -212,7 +211,7 @@ export function renderCatalogPage(app: HTMLElement, sortBy = 'new'): void {
       try {
         const params = new URLSearchParams({ limit: '1' });
         if (category) params.set('category', category);
-        if (selectedSeller) selectedSellers.forEach((value) => params.append('seller', value));
+        if (selectedSeller) params.set('seller', selectedSeller);
         if (query) params.set('query', query);
         const response = await authorizedFetch(`/products?${params}`);
         if (!response.ok) return;
@@ -451,6 +450,7 @@ export function renderCatalogPage(app: HTMLElement, sortBy = 'new'): void {
 
     const historyState = { ...window.history.state, catalogEntry: entryId };
     window.history.replaceState(historyState, '');
+    window.history.scrollRestoration = 'manual';
   });
 
   const currentUser = getCurrentUser();

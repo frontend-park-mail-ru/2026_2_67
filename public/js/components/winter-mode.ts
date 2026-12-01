@@ -14,7 +14,7 @@ export function initWinterMode(): void {
   snow.className = 'winter-snow';
   snow.setAttribute('aria-hidden', 'true');
 
-  for (let index = 0; index < 16; index += 1) {
+  for (let index = 0; index < 32; index += 1) {
     const flake = document.createElement('span');
     flake.className = 'winter-snow__flake';
     flake.textContent = '❄';
@@ -50,12 +50,6 @@ export function initWinterMode(): void {
 
   update();
   document.body.append(snow, toggle);
-  document.addEventListener('visibilitychange', () => {
-    snow.style.animationPlayState = document.hidden ? 'paused' : 'running';
-    snow.querySelectorAll<HTMLElement>('.winter-snow__flake').forEach((flake) => {
-      flake.style.animationPlayState = document.hidden ? 'paused' : 'running';
-    });
-  });
 
   const mobileScreen = window.matchMedia('(max-width: 900px)');
   function placeToggle(): void {

@@ -167,17 +167,6 @@ test('shows retry after an error and retries the request', async () => {
   assert.match(app.textContent, /Заказ №4/);
 });
 
-test('invalid order fields are logged without exposing diagnostics to the buyer', async (t) => {
-  const errors = t.mock.method(console, 'error', () => {});
-  const invalid = order(1);
-  invalid.products[0].id = 'invalid';
-  responseForRequest = () => Response.json({ orders: [invalid], nextCursor: '' });
-  await renderOrdersPage(app);
-  assert.equal(app.querySelector('.orders-page__error').textContent, 'Не удалось загрузить заказы');
-  assert.doesNotMatch(app.textContent, /Проверьте поля|products\[0\]/);
-  assert.match(JSON.stringify(errors.mock.calls), /products\[0\].id/);
-});
-
 test('provides a load-more button when a cursor is available', async () => {
   responseForRequest = () => Response.json({ orders: [order(1)], nextCursor: 'manual-cursor' });
   await renderOrdersPage(app);

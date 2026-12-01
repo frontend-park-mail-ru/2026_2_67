@@ -1,7 +1,7 @@
 import { getCategories } from '../categories/categories.js';
 import { authorizedFetch } from '../../shared/auth.js';
 
-export function initCatalogFilters(page: HTMLElement, category: string | null, query: string, initial: URLSearchParams, onApply: (filters: URLSearchParams) => void): (minPrice: number, maxPrice: number) => void {
+export function initCatalogFilters(page: HTMLElement, category: string | null, seller: string | null, query: string, initial: URLSearchParams, onApply: (filters: URLSearchParams) => void): (minPrice: number, maxPrice: number) => void {
   const form = page.querySelector<HTMLFormElement>('[data-catalog-filters]');
   const min = form?.elements.namedItem('priceMin');
   const max = form?.elements.namedItem('priceMax');
@@ -19,12 +19,12 @@ export function initCatalogFilters(page: HTMLElement, category: string | null, q
   const visibleCount = 6;
   function addOption(list: HTMLElement, name: string, value: string, checked: boolean): void {
     const label = document.createElement('label');
-    const input = document.createElement('input');
-    input.type = name === 'seller' ? 'checkbox' : 'radio';
-    input.name = name;
-    input.value = value;
-    input.checked = checked;
-    label.append(input, document.createTextNode(value));
+    const checkbox = document.createElement('input');
+    checkbox.type = 'checkbox';
+    checkbox.name = name;
+    checkbox.value = value;
+    checkbox.checked = checked;
+    label.append(checkbox, document.createTextNode(value));
     list.append(label);
   }
 
@@ -100,10 +100,16 @@ export function initCatalogFilters(page: HTMLElement, category: string | null, q
     if (!category) categoryList.textContent = '';
     const others = categories.filter((item) => item.category !== category);
     others.forEach((item) => addOption(categoryList, 'category', item.category,
-      !category && initial.get('category') === item.category));
+      initial.getAll('category').includes(item.category)));
     updateCategories();
   }).catch(() => {
     if (page.isConnected && !category) categoryList.textContent = 'Не удалось загрузить категории.';
+  });
+  categoryList.addEventListener('change', (event) => {
+    if (!(event.target instanceof HTMLInputElement) || !event.target.checked) return;
+    categoryList.querySelectorAll<HTMLInputElement>('input').forEach((input) => {
+      if (input !== event.target) input.checked = false;
+    });
   });
 
   let scaleMin = 0;
@@ -162,19 +168,28 @@ export function initCatalogFilters(page: HTMLElement, category: string | null, q
   form.addEventListener('reset', () => {
     const filters = new URLSearchParams();
     if (category) filters.set('category', category);
+    if (seller) filters.set('seller', seller);
     onApply(filters);
     queueMicrotask(() => {
       form.querySelectorAll<HTMLInputElement>('input[name=category], input[name=seller]').forEach((input) => {
-        input.checked = input.name === 'category' && input.value === category;
+        input.checked = (input.name === 'category' && input.value === category)
+          || (input.name === 'seller' && input.value === seller);
       });
       updateCategories(); updateSellers();
       updateRating(); syncRange(min, minRange); syncRange(max, maxRange);
     });
   });
 
-  const selectedSellers = new Set(initial.getAll('seller').filter(Boolean));
-  selectedSellers.forEach((value) => addOption(sellers, 'seller', value, true));
-  updateSellers();
+  if (seller) {
+    addOption(sellers, 'seller', seller, true);
+    updateSellers();
+  }
+  if (seller) sellers.addEventListener('change', (event) => {
+    if (!(event.target instanceof HTMLInputElement) || !event.target.checked) return;
+    sellers.querySelectorAll<HTMLInputElement>('input').forEach((input) => {
+      if (input !== event.target) input.checked = false;
+    });
+  });
   void (async () => {
     try {
       const found: { id: number; name: string }[] = [];
@@ -201,11 +216,12 @@ export function initCatalogFilters(page: HTMLElement, category: string | null, q
         if (!hasNewSellers || data.sellers.length < 30) break;
       }
       if (!page.isConnected) return;
-      const others = found.filter((item) => !selectedSellers.has(item.name));
-      others.forEach((item) => addOption(sellers, 'seller', item.name, false));
+      const others = found.filter((item) => item.name !== seller);
+      others.forEach((item) => addOption(sellers, 'seller', item.name,
+        initial.getAll('seller').includes(item.name)));
       updateSellers();
     } catch {
-      if (page.isConnected && !selectedSellers.size) sellers.textContent = 'Не удалось загрузить продавцов.';
+      if (page.isConnected && !seller) sellers.textContent = 'Не удалось загрузить продавцов.';
     }
   })();
 

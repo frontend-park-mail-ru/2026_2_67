@@ -1,13 +1,7 @@
 import type { ConfigInput, FlagInput, ValueType } from './api.js';
 
 export function validateValue(valueType: ValueType, text: string): unknown {
-  let value: unknown;
-  try {
-    value = JSON.parse(text);
-  } catch (error) {
-    console.error('OnlineConf: invalid JSON value', error);
-    throw new Error('Введите корректное значение в формате JSON.');
-  }
+  const value: unknown = JSON.parse(text);
   const valid = valueType === 'json' ? value !== null && typeof value === 'object' && !Array.isArray(value)
     : valueType === 'array' ? Array.isArray(value)
       : typeof value === valueType && (valueType !== 'number' || Number.isFinite(value));

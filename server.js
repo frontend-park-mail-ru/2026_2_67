@@ -24,21 +24,6 @@ const contentTypes = {
   '.woff2': 'font/woff2',
 };
 
-function sendFile(response, filePath, contentType) {
-  const stream = createReadStream(filePath);
-  response.on('close', () => stream.destroy());
-  stream.on('error', () => {
-    if (response.destroyed) return;
-    if (!response.headersSent) response.writeHead(404).end('Not found');
-    else response.destroy();
-  });
-  stream.once('open', () => {
-    if (response.destroyed) { stream.destroy(); return; }
-    response.writeHead(200, { 'Content-Type': contentType });
-    pipeline(stream, response, () => {});
-  });
-}
-
 const server = createServer((request, response) => {
   let pathname;
   try {
@@ -82,15 +67,18 @@ const server = createServer((request, response) => {
       response.end('Backend unavailable');
     });
 
-    response.on('close', () => {
-      if (!response.writableFinished) proxyRequest.destroy();
-    });
+    request.on('aborted', () => proxyRequest.destroy());
     request.pipe(proxyRequest);
     return;
   }
 
   if (pathname === '/favicon.ico') {
-    sendFile(response, faviconPath, 'image/x-icon');
+    response.writeHead(200, { 'Content-Type': 'image/x-icon' });
+    pipeline(createReadStream(faviconPath), response, (error) => {
+      if (error && !response.headersSent) {
+        response.writeHead(404).end('Not found');
+      }
+    });
     return;
   }
 
@@ -111,8 +99,14 @@ const server = createServer((request, response) => {
     if (statSync(filePath).isDirectory()) {
       filePath = resolve(filePath, 'index.html');
     }
-    if (!statSync(filePath).isFile()) throw new Error('Not a file');
-    sendFile(response, filePath, contentTypes[extname(filePath).toLowerCase()] || 'application/octet-stream');
+    response.writeHead(200, {
+      'Content-Type': contentTypes[extname(filePath).toLowerCase()] || 'application/octet-stream',
+    });
+    pipeline(createReadStream(filePath), response, (error) => {
+      if (error && !response.headersSent) {
+        response.writeHead(404).end('Not found');
+      }
+    });
   } catch {
     response.writeHead(404).end('Not found');
   }
@@ -120,5 +114,5 @@ const server = createServer((request, response) => {
 
 const port = Number(process.env.PORT || 8081);
 server.listen(port, () => {
-  log(`Frontend (${staticRoot}): http://localhost:${server.address().port}`);
+  log(`Frontend (${staticRoot}): http://localhost:${port}`);
 });

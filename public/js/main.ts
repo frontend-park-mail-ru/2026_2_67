@@ -22,7 +22,6 @@ function requireApp(): HTMLElement {
 }
 
 const app = requireApp();
-const previousScrollRestoration = window.history.scrollRestoration;
 const closeSearch = initSearch(app);
 initWinterMode();
 
@@ -73,7 +72,6 @@ function renderCurrentRoute(): void {
   if (requiresAuthentication(window.location.pathname, getCurrentUser())) {
     window.history.replaceState({}, '', '/login');
   }
-  window.history.scrollRestoration = window.location.pathname === '/' ? 'manual' : previousScrollRestoration;
 
   const productId = productIdFromPath(window.location.pathname);
   if (productId !== null) {
@@ -89,7 +87,7 @@ function renderCurrentRoute(): void {
     if (window.location.pathname === '/') {
       const params = new URLSearchParams(window.location.search);
       const category = params.get('category')?.trim();
-      const seller = params.getAll('seller').filter(Boolean).join(', ');
+      const seller = params.get('seller')?.trim();
       const query = params.get('query')?.trim();
       if (category) title = category;
       if (seller && !category) title = `Продавец: ${seller}`;
@@ -154,11 +152,7 @@ async function startApplication(): Promise<void> {
       const input = event.target.querySelector('input[name="query"]');
       if (!(input instanceof HTMLInputElement)) return;
       const query = input.value.trim();
-      const params = new URLSearchParams(window.location.pathname === '/' ? window.location.search : '');
-      params.delete('cursor');
-      if (query) params.set('query', query);
-      else params.delete('query');
-      navigate(params.size ? `/?${params}` : '/');
+      navigate(query ? `/?${new window.URLSearchParams({ query })}` : '/');
     });
     app.addEventListener('click', (event) => {
       if (event.defaultPrevented) {
@@ -245,7 +239,6 @@ async function startApplication(): Promise<void> {
     });
     await restoreSession();
     window.setInterval(loadSettings, 15000);
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) void loadSettings(); });
     renderCurrentRoute();
   } catch {
     app.textContent = 'Не удалось загрузить приложение. Обновите страницу.';
