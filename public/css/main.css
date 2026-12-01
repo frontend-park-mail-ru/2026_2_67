@@ -707,6 +707,57 @@ a:focus-visible, button:focus-visible {
   }
 }
 
+.winter-snow {
+  position: fixed;
+  inset: 0;
+  z-index: 31;
+  overflow: hidden;
+  pointer-events: none;
+}
+.winter-snow__flake {
+  position: absolute;
+  top: -32px;
+  color: #fff;
+  text-shadow: 0 0 3px #7195bb;
+  opacity: .7;
+  animation: winter-snowfall linear infinite;
+}
+@keyframes winter-snowfall {
+  to { transform: translate(24px, calc(100dvh + 64px)) rotate(180deg); }
+}
+.winter-toggle {
+  position: fixed;
+  right: max(18px, env(safe-area-inset-right));
+  bottom: max(18px, env(safe-area-inset-bottom));
+  z-index: 32;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid var(--vm-border);
+  border-radius: 50%;
+  background: var(--vm-surface);
+  color: var(--vm-text);
+  font-size: 28px;
+}
+.winter-toggle:hover,
+.winter-toggle[aria-pressed="true"] {
+  background: var(--vm-hover);
+}
+@media (max-width: 900px) {
+  .site-header__nav .winter-toggle {
+    position: static;
+    max-width: 100%;
+    border: 0;
+    border-radius: var(--button-radius);
+    background: transparent;
+  }
+  .site-header__nav .winter-toggle:hover,
+  .site-header__nav .winter-toggle[aria-pressed="true"] {
+    background: var(--vm-hover);
+  }
+}
 .catalog-page__content {
   flex: 1;
   background: var(--vm-bg);
@@ -715,6 +766,56 @@ a:focus-visible, button:focus-visible {
   width: min(100%, 1220px);
   margin: 0 auto;
   padding: 12px 28px 44px;
+}
+.winter-banner {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 220px;
+  margin-bottom: 24px;
+  padding: 28px clamp(24px, 13vw, 180px);
+  border-radius: var(--corner-radius);
+  background: #d6e7fa url('/images/winter-banner.png') center / max(100%, 1120px) auto no-repeat;
+  color: #233c60;
+}
+.winter-banner__title {
+  max-width: 60%;
+  margin: 0;
+  font-size: clamp(24px, 3vw, 38px);
+  font-weight: 700;
+  line-height: 1.2;
+}
+.winter-banner__offer {
+  margin: 12px 0 0;
+  font-size: clamp(20px, 2.4vw, 30px);
+  font-weight: 600;
+  line-height: 1.3;
+}
+@media (max-width: 1024px) {
+  .winter-banner {
+    background-image: url('/images/winter-banner-tablet.png');
+    background-size: cover;
+    padding-inline: 40px;
+  }
+  .winter-banner__title {
+    max-width: 55%;
+  }
+}
+@media (max-width: 600px) {
+  .winter-banner {
+    min-height: 180px;
+    padding: 20px 16px;
+    background-image: url('/images/winter-banner-phone.png');
+    background-position: center;
+  }
+  .winter-banner__title {
+    max-width: 55%;
+    font-size: clamp(18px, 4.5vw, 24px);
+  }
+  .winter-banner__offer {
+    max-width: 55%;
+    font-size: clamp(16px, 4vw, 20px);
+  }
 }
 .catalog-page__heading {
   display: flex;
