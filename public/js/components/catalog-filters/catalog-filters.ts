@@ -31,6 +31,7 @@ export function initCatalogFilters(page: HTMLElement, seller: string | null, que
   function addToggle(button: HTMLButtonElement, list: HTMLElement, extra: string): () => void {
     let expanded = false;
     const update = () => {
+      const focused = list.contains(document.activeElement) ? document.activeElement : null;
       expanded = false;
       const rows = [...list.querySelectorAll<HTMLElement>('label')];
       const selected = rows.filter((row) => row.querySelector<HTMLInputElement>('input')?.checked);
@@ -44,6 +45,9 @@ export function initCatalogFilters(page: HTMLElement, seller: string | null, que
       });
       button.hidden = !list.querySelector(`[data-${extra}]`);
       button.textContent = 'Показать ещё';
+      if (focused instanceof HTMLElement && focused.isConnected && !focused.closest('[hidden]')) {
+        focused.focus({ preventScroll: true });
+      }
     };
     button.addEventListener('click', () => {
       expanded = !expanded;
@@ -95,17 +99,7 @@ export function initCatalogFilters(page: HTMLElement, seller: string | null, que
     selectedCategories.forEach((value) => addOption(categoryList, 'category', value, true));
     updateCategories();
   }
-  else categoryList.textContent = 'Загрузка категорий…';
-  getCategories(query).then((categories) => {
-    if (!page.isConnected) return;
-    if (!selectedCategories.length) categoryList.textContent = '';
-    const others = categories.filter((item) => !selectedCategories.includes(item.category));
-    others.forEach((item) => addOption(categoryList, 'category', item.category,
-      initial.getAll('category').includes(item.category)));
-    updateCategories();
-  }).catch(() => {
-    if (page.isConnected && !selectedCategories.length) categoryList.textContent = 'Не удалось загрузить категории';
-  });
+  else showOptionsMessage(categoryList, 'Загрузка категорий…');
 
   let scaleMin = 0;
   let scaleMax = 0;
@@ -145,9 +139,7 @@ export function initCatalogFilters(page: HTMLElement, seller: string | null, que
       validate();
     });
   }
-  form.addEventListener('submit', (event) => {
-    event.preventDefault();
-    if (!validate() || !updateRating() || !form.reportValidity()) return;
+  const readFilters = (): URLSearchParams => {
     const filters = new URLSearchParams();
     if (ratingMin.value) filters.set('ratingMin', ratingMin.value);
     if (ratingMax.value) filters.set('ratingMax', ratingMax.value);
@@ -156,45 +148,54 @@ export function initCatalogFilters(page: HTMLElement, seller: string | null, que
     form.querySelectorAll<HTMLInputElement>('input[name=category]:checked, input[name=seller]:checked').forEach((input) => {
       filters.append(input.name, input.value);
     });
-    updateCategories();
-    updateSellers();
-    onApply(filters);
-  });
-  form.addEventListener('reset', () => {
-    const filters = new URLSearchParams();
-    selectedCategories.forEach((value) => filters.append('category', value));
-    if (seller) filters.set('seller', seller);
-    onApply(filters);
-    queueMicrotask(() => {
-      form.querySelectorAll<HTMLInputElement>('input[name=category], input[name=seller]').forEach((input) => {
-        input.checked = (input.name === 'category' && selectedCategories.includes(input.value))
-          || (input.name === 'seller' && input.value === seller);
-      });
-      updateCategories(); updateSellers();
-      updateRating(); syncRange(min, minRange); syncRange(max, maxRange);
-    });
-  });
+    return filters;
+  };
 
-  if (seller) {
-    addOption(sellers, 'seller', seller, true);
-    updateSellers();
-  }
-  if (seller) sellers.addEventListener('change', (event) => {
-    if (!(event.target instanceof HTMLInputElement) || !event.target.checked) return;
-    sellers.querySelectorAll<HTMLInputElement>('input').forEach((input) => {
-      if (input !== event.target) input.checked = false;
+  initial.getAll('seller').forEach((value) => addOption(sellers, 'seller', value, true));
+  updateSellers();
+
+  let optionsController: AbortController | undefined;
+  let applyTimer: ReturnType<typeof setTimeout> | undefined;
+
+  function showOptions(list: HTMLElement, name: string, values: string[], filters: URLSearchParams): void {
+    list.querySelector('[role="status"]')?.remove();
+    // Убираем текст загрузки, сохраняя существующие чекбоксы и фокус.
+    for (const node of [...list.childNodes]) {
+      if (node.nodeType === Node.TEXT_NODE) node.remove();
+    }
+    const selected = filters.getAll(name);
+    const available = new Set([...selected, ...values]);
+    const existing = new Set<string>();
+    list.querySelectorAll<HTMLInputElement>('input').forEach((input) => {
+      if (!available.has(input.value)) input.closest('label')?.remove();
+      else existing.add(input.value);
     });
-  });
-  void (async () => {
+    available.forEach((value) => {
+      if (!existing.has(value)) addOption(list, name, value, selected.includes(value));
+    });
+    if (!available.size) showOptionsMessage(list, 'Нет подходящих вариантов');
+  }
+
+  function showOptionsMessage(list: HTMLElement, text: string): void {
+    list.querySelector('[role="status"]')?.remove();
+    const message = document.createElement('p');
+    message.setAttribute('role', 'status');
+    message.textContent = text;
+    list.append(message);
+  }
+
+  const loadSellers = async (filters: URLSearchParams, signal: AbortSignal): Promise<void> => {
     try {
       const found: { id: number; name: string }[] = [];
       const seenIds = new Set<number>();
-      for (let offset = 0; page.isConnected; offset += 30) {
+      for (let offset = 0; page.isConnected && !signal.aborted; offset += 30) {
         const params = new URLSearchParams({ limit: '30', offset: String(offset) });
 
         if (query) params.set('query', query);
-        selectedCategories.forEach((value) => params.append('category', value));
-        const response = await authorizedFetch(`/sellers?${params}`);
+        for (const key of ['category', 'priceMin', 'priceMax', 'ratingMin', 'ratingMax']) {
+          filters.getAll(key).forEach((value) => params.append(key, value));
+        }
+        const response = await authorizedFetch(`/sellers?${params}`, { signal });
         if (!response.ok) throw new Error('Sellers request failed');
         const data: unknown = await response.json();
         if (typeof data !== 'object' || data === null || !('sellers' in data) || !Array.isArray(data.sellers)) throw new Error('Invalid sellers response');
@@ -210,15 +211,92 @@ export function initCatalogFilters(page: HTMLElement, seller: string | null, que
         }
         if (!hasNewSellers || data.sellers.length < 30) break;
       }
-      if (!page.isConnected) return;
-      const others = found.filter((item) => item.name !== seller);
-      others.forEach((item) => addOption(sellers, 'seller', item.name,
-        initial.getAll('seller').includes(item.name)));
+      if (!page.isConnected || signal.aborted) return;
+      showOptions(sellers, 'seller', found.map((item) => item.name), filters);
       updateSellers();
     } catch {
-      if (page.isConnected && !seller) sellers.textContent = 'Не удалось загрузить продавцов';
+      if (page.isConnected && !signal.aborted) showOptionsMessage(sellers, 'Не удалось загрузить продавцов');
+    } finally {
+      if (!signal.aborted) sellers.setAttribute('aria-busy', 'false');
     }
-  })();
+  };
+
+  const refreshOptions = (filters: URLSearchParams): void => {
+    optionsController?.abort();
+    optionsController = new AbortController();
+    const { signal } = optionsController;
+    categoryList.setAttribute('aria-busy', 'true');
+    sellers.setAttribute('aria-busy', 'true');
+    void getCategories(query, filters, signal).then((categories) => {
+      if (!page.isConnected || signal.aborted) return;
+      showOptions(categoryList, 'category', categories.map((item) => item.category), filters);
+      updateCategories();
+    }).catch(() => {
+      if (page.isConnected && !signal.aborted) showOptionsMessage(categoryList, 'Не удалось загрузить категории');
+    }).finally(() => {
+      if (!signal.aborted) categoryList.setAttribute('aria-busy', 'false');
+    });
+    void loadSellers(filters, signal);
+  };
+
+  const applyFilters = (): void => {
+    clearTimeout(applyTimer);
+    optionsController?.abort();
+    categoryList.setAttribute('aria-busy', 'false');
+    sellers.setAttribute('aria-busy', 'false');
+    if (!page.isConnected || !validate() || !updateRating() || !form.reportValidity()) return;
+    const filters = readFilters();
+    updateCategories();
+    updateSellers();
+    onApply(filters);
+    refreshOptions(filters);
+  };
+
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    applyFilters();
+  });
+  form.addEventListener('input', (event) => {
+    if (!(event.target instanceof HTMLInputElement)) return;
+    clearTimeout(applyTimer);
+    optionsController?.abort();
+    categoryList.setAttribute('aria-busy', 'false');
+    sellers.setAttribute('aria-busy', 'false');
+    if (event.target.type === 'checkbox') applyFilters();
+    else applyTimer = setTimeout(applyFilters, 400);
+  });
+  form.addEventListener('reset', () => {
+    clearTimeout(applyTimer);
+    optionsController?.abort();
+    queueMicrotask(() => {
+      min.value = '';
+      max.value = '';
+      ratingMin.value = '';
+      ratingMax.value = '';
+      selectedCategories.forEach((value) => {
+        if (![...categoryList.querySelectorAll<HTMLInputElement>('input')].some((input) => input.value === value)) {
+          addOption(categoryList, 'category', value, true);
+        }
+      });
+      if (seller && ![...sellers.querySelectorAll<HTMLInputElement>('input')].some((input) => input.value === seller)) {
+        addOption(sellers, 'seller', seller, true);
+      }
+      form.querySelectorAll<HTMLInputElement>('input[name=category], input[name=seller]').forEach((input) => {
+        input.checked = input.name === 'category' ? selectedCategories.includes(input.value) : input.value === seller;
+      });
+      updateRating(); syncRange(min, minRange); syncRange(max, maxRange);
+      applyFilters();
+    });
+  });
+  refreshOptions(initial);
+
+  const removal = new window.MutationObserver(() => {
+    if (page.isConnected) return;
+    clearTimeout(applyTimer);
+    optionsController?.abort();
+    removal.disconnect();
+  });
+  if (page.parentElement) removal.observe(page.parentElement, { childList: true });
 
   return (minPrice: number, maxPrice: number) => {
     if (!Number.isFinite(minPrice) || !Number.isFinite(maxPrice) || minPrice < 0 || maxPrice < minPrice) return;

@@ -69,7 +69,7 @@ async function loadProducts(page: HTMLElement, category: string | null, seller: 
 
 
     if (query) params.set('query', query);
-    if (filters.has('category') || query || seller) params.set('sortBy', sortBy);
+    if (filters.size || query || seller || sortBy !== 'new') params.set('sortBy', sortBy);
     if (cursor) params.set('cursor', cursor);
     const path = params.size ? `/products?${params}` : '/products';
     const response = await authorizedFetch(path, { signal });
@@ -111,8 +111,8 @@ export function renderCatalogPage(app: HTMLElement, sortBy = 'new'): void {
   const savedSort = searchParams.get('sortBy');
   if (savedSort && ['new', 'buy-count', 'asc-price', 'desc-price', 'desc-rating', 'asc-rating'].includes(savedSort)) sortBy = savedSort;
   const selectedCategories = searchParams.getAll('category').filter(Boolean);
-  const category = selectedCategories.length === 1 ? selectedCategories[0] : null;
-  const seller = searchParams.get('seller')?.trim() || null;
+  let category = selectedCategories.length === 1 ? selectedCategories[0] : null;
+  let seller = searchParams.get('seller')?.trim() || null;
   const query = searchParams.get('query')?.trim() ?? '';
   const selectedSeller = !query && !selectedCategories.length ? seller : null;
   const advancedCatalog = Boolean(selectedCategories.length || query || seller);
@@ -199,38 +199,47 @@ export function renderCatalogPage(app: HTMLElement, sortBy = 'new'): void {
     if (advancedCatalog && sortBy !== 'new') url.searchParams.set('sortBy', sortBy);
     if (url.href !== window.location.href) window.history.pushState({}, '', url);
   }
+  let priceRangeController: AbortController | undefined;
+  let priceRangeKey = '';
   const setPriceRange = advancedCatalog ? initCatalogFilters(page, selectedSeller, query, appliedFilters, (filters) => {
     appliedFilters = filters;
     updateUrl();
     const categories = filters.getAll('category');
-    const categoriesChanged = categories.length !== selectedCategories.length
-      || categories.some((value) => !selectedCategories.includes(value));
-    if (categoriesChanged || (selectedSeller && filters.get('seller') !== selectedSeller)) {
-      renderCatalogPage(app, sortBy);
-      return;
-    }
+    category = categories.length === 1 ? categories[0] : null;
+    seller = filters.get('seller');
+    const heading = category || (seller ? `Товары продавца: ${seller}` : 'Каталог товаров');
+    requireHTMLElement(page, '.catalog-page__heading h1').textContent = heading;
+    document.title = `VibeMarket — ${query ? `Поиск: ${query}` : heading}`;
+    void updatePriceRange(filters);
     void requestProducts();
   }) : null;
-  if (advancedCatalog && initialFilters) {
-    void (async () => {
-      try {
-        const params = new URLSearchParams({ limit: '1' });
-        selectedCategories.forEach((value) => params.append('category', value));
-        if (selectedSeller) params.set('seller', selectedSeller);
-        if (query) params.set('query', query);
-        const response = await authorizedFetch(`/products?${params}`);
-        if (!response.ok) return;
-        const data: unknown = await response.json();
-        if (page.isConnected && typeof data === 'object' && data !== null && 'priceResultMin' in data
-          && typeof data.priceResultMin === 'number' && 'priceResultMax' in data
-          && typeof data.priceResultMax === 'number') {
-          setPriceRange?.(data.priceResultMin, data.priceResultMax);
-          minPriceForFilters = data.priceResultMin;
-          maxPriceForFilters = data.priceResultMax;
-        }
-      } catch { /* The product request still shows the catalog. */ }
-    })();
+  async function updatePriceRange(filters: URLSearchParams): Promise<void> {
+    const params = new URLSearchParams({ limit: '1' });
+    for (const key of ['category', 'seller', 'ratingMin', 'ratingMax']) {
+      filters.getAll(key).forEach((value) => params.append(key, value));
+    }
+    if (query) params.set('query', query);
+    if (priceRangeKey === params.toString()) return;
+    priceRangeKey = params.toString();
+    priceRangeController?.abort();
+    priceRangeController = new AbortController();
+    const { signal } = priceRangeController;
+    try {
+      const response = await authorizedFetch(`/products?${params}`, { signal });
+      if (!response.ok) throw new Error('Price range request failed');
+      const data: unknown = await response.json();
+      if (!signal.aborted && page.isConnected && typeof data === 'object' && data !== null && 'priceResultMin' in data
+        && typeof data.priceResultMin === 'number' && 'priceResultMax' in data
+        && typeof data.priceResultMax === 'number') {
+        setPriceRange?.(data.priceResultMin, data.priceResultMax);
+        minPriceForFilters = data.priceResultMin;
+        maxPriceForFilters = data.priceResultMax;
+      }
+    } catch {
+      if (!signal.aborted) priceRangeKey = '';
+    }
   }
+  if (advancedCatalog && initialFilters) void updatePriceRange(appliedFilters);
   let products: ProductCard[] | null = null;
   let nextCursor: string = '';
   let requestController: AbortController | undefined;
@@ -255,6 +264,7 @@ export function renderCatalogPage(app: HTMLElement, sortBy = 'new'): void {
     if (!page.isConnected) {
       observer?.disconnect();
       requestController?.abort();
+      priceRangeController?.abort();
       headerObserver?.disconnect();
       removalObserver.disconnect();
     }
