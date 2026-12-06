@@ -302,6 +302,8 @@ export function initCatalogFilters(page: HTMLElement, seller: string | null, que
     if (!Number.isFinite(minPrice) || !Number.isFinite(maxPrice) || minPrice < 0 || maxPrice < minPrice) return;
     scaleMin = Math.floor(minPrice);
     scaleMax = Math.ceil(maxPrice);
+    min.placeholder = String(scaleMin);
+    max.placeholder = String(scaleMax);
     minRange.min = maxRange.min = String(scaleMin);
     minRange.max = maxRange.max = String(scaleMax);
     syncRange(min, minRange);

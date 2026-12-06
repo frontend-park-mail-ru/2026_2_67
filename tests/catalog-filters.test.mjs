@@ -51,6 +51,10 @@ test('catalog filters send rubles, retain selections when collapsed, and reset',
   const form = app.querySelector('[data-catalog-filters]');
   assert.equal(app.querySelector('[data-price-min-range]').min, '100');
   assert.equal(app.querySelector('[data-price-max-range]').max, '1980');
+  assert.equal(form.elements.namedItem('priceMin').placeholder, '100');
+  assert.equal(form.elements.namedItem('priceMax').placeholder, '1980');
+  assert.equal(form.elements.namedItem('ratingMin').placeholder, '0');
+  assert.equal(form.elements.namedItem('ratingMax').placeholder, '5');
   assert.equal(app.querySelectorAll('[data-sellers] label:not([hidden])').length, 6);
   app.querySelector('[data-seller-toggle]').click();
   assert.equal(app.querySelectorAll('[data-sellers] label:not([hidden])').length, 9);
@@ -425,6 +429,30 @@ test('late filter options cannot replace newer categories or sellers', async () 
     app.replaceChildren();
     globalThis.fetch = originalFetch;
   }
+});
+
+test('price bounds remain visible after live category and seller changes', async () => {
+  renderCatalogPage(app);
+  await tick();
+  const form = app.querySelector('[data-catalog-filters]');
+  const minimum = form.elements.namedItem('priceMin');
+  const maximum = form.elements.namedItem('priceMax');
+  minimum.value = '150';
+  productMax = 2799;
+  app.querySelector('[data-category-toggle]').click();
+  form.querySelector('[data-filter-categories] input[value="Category 2"]').click();
+  await tick();
+  assert.equal(maximum.placeholder, '2799');
+  assert.equal(minimum.value, '150');
+  assert.equal(maximum.value, '');
+  productMax = 999;
+  form.querySelector('[data-sellers] input[value="Seller 2"]').click();
+  await tick();
+  assert.equal(maximum.placeholder, '999');
+  assert.equal(app.querySelector('[data-price-max-range]').max, '999');
+  assert.equal(minimum.value, '150');
+  assert.equal(form.elements.namedItem('ratingMin').placeholder, '0');
+  assert.equal(form.elements.namedItem('ratingMax').placeholder, '5');
 });
 
 test('price slider uses backend maximum above 300000', async () => {
