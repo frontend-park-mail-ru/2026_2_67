@@ -1,7 +1,7 @@
 import { getCategories } from '../categories/categories.js';
 import { authorizedFetch } from '../../shared/auth.js';
 
-export function initCatalogFilters(page: HTMLElement, category: string | null, seller: string | null, query: string, initial: URLSearchParams, onApply: (filters: URLSearchParams) => void): (minPrice: number, maxPrice: number) => void {
+export function initCatalogFilters(page: HTMLElement, seller: string | null, query: string, initial: URLSearchParams, onApply: (filters: URLSearchParams) => void): (minPrice: number, maxPrice: number) => void {
   const form = page.querySelector<HTMLFormElement>('[data-catalog-filters]');
   const min = form?.elements.namedItem('priceMin');
   const max = form?.elements.namedItem('priceMax');
@@ -90,26 +90,21 @@ export function initCatalogFilters(page: HTMLElement, category: string | null, s
   }
   updateRating();
 
-  if (category) {
-    addOption(categoryList, 'category', category, true);
+  const selectedCategories = initial.getAll('category');
+  if (selectedCategories.length) {
+    selectedCategories.forEach((value) => addOption(categoryList, 'category', value, true));
     updateCategories();
   }
   else categoryList.textContent = 'Загрузка категорий…';
   getCategories(query).then((categories) => {
     if (!page.isConnected) return;
-    if (!category) categoryList.textContent = '';
-    const others = categories.filter((item) => item.category !== category);
+    if (!selectedCategories.length) categoryList.textContent = '';
+    const others = categories.filter((item) => !selectedCategories.includes(item.category));
     others.forEach((item) => addOption(categoryList, 'category', item.category,
       initial.getAll('category').includes(item.category)));
     updateCategories();
   }).catch(() => {
-    if (page.isConnected && !category) categoryList.textContent = 'Не удалось загрузить категории';
-  });
-  categoryList.addEventListener('change', (event) => {
-    if (!(event.target instanceof HTMLInputElement) || !event.target.checked) return;
-    categoryList.querySelectorAll<HTMLInputElement>('input').forEach((input) => {
-      if (input !== event.target) input.checked = false;
-    });
+    if (page.isConnected && !selectedCategories.length) categoryList.textContent = 'Не удалось загрузить категории';
   });
 
   let scaleMin = 0;
@@ -167,12 +162,12 @@ export function initCatalogFilters(page: HTMLElement, category: string | null, s
   });
   form.addEventListener('reset', () => {
     const filters = new URLSearchParams();
-    if (category) filters.set('category', category);
+    selectedCategories.forEach((value) => filters.append('category', value));
     if (seller) filters.set('seller', seller);
     onApply(filters);
     queueMicrotask(() => {
       form.querySelectorAll<HTMLInputElement>('input[name=category], input[name=seller]').forEach((input) => {
-        input.checked = (input.name === 'category' && input.value === category)
+        input.checked = (input.name === 'category' && selectedCategories.includes(input.value))
           || (input.name === 'seller' && input.value === seller);
       });
       updateCategories(); updateSellers();
@@ -198,7 +193,7 @@ export function initCatalogFilters(page: HTMLElement, category: string | null, s
         const params = new URLSearchParams({ limit: '30', offset: String(offset) });
 
         if (query) params.set('query', query);
-        if (category) params.set('category', category);
+        selectedCategories.forEach((value) => params.append('category', value));
         const response = await authorizedFetch(`/sellers?${params}`);
         if (!response.ok) throw new Error('Sellers request failed');
         const data: unknown = await response.json();

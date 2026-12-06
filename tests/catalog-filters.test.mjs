@@ -239,6 +239,8 @@ test('category and seller entry show one option and put alternatives under more'
   assert.equal(app.querySelectorAll('[data-filter-categories] label:not([hidden])').length, 9);
   const newCategory = app.querySelector('[data-filter-categories] input[value="Category 2"]');
   newCategory.click();
+  assert.equal(app.querySelector('[data-filter-categories] input[value="Books"]').checked, true);
+  app.querySelector('[data-filter-categories] input[value="Books"]').click();
   assert.equal(app.querySelector('[data-filter-categories] input[value="Books"]').checked, false);
   app.querySelector('[data-catalog-filters]').dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true }));
   await tick();
@@ -263,6 +265,82 @@ test('category and seller entry show one option and put alternatives under more'
   assert.equal(new URL(window.location.href).searchParams.get('seller'), 'Seller 2');
   assert.equal(app.querySelector('h1').textContent, 'Товары продавца: Seller 2');
   assert.equal(app.querySelectorAll('[data-sellers] label:not([hidden])').length, 1);
+});
+
+test('multiple categories survive apply, sorting, removal, and reset', async () => {
+  window.history.replaceState({}, '', '/?category=Books');
+  renderCatalogPage(app);
+  await tick();
+  app.querySelector('[data-category-toggle]').click();
+  app.querySelector('[data-filter-categories] input[value="Category 2"]').click();
+  assert.equal(app.querySelector('[data-filter-categories] input[value="Books"]').checked, true);
+  requests.length = 0;
+  app.querySelector('[data-catalog-filters]').dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true }));
+  await tick();
+  const selected = () => [...app.querySelectorAll('[data-filter-categories] input:checked')].map((input) => input.value).sort();
+  assert.deepEqual(selected(), ['Books', 'Category 2']);
+  assert.deepEqual(new URL(window.location.href).searchParams.getAll('category'), ['Books', 'Category 2']);
+  const paths = requests.filter((path) => /\/products|\/sellers/.test(path));
+  assert.ok(paths.some((path) => new URL(path, 'http://localhost').searchParams.get('limit') === '1'));
+  for (const path of paths) assert.deepEqual(new URL(path, 'http://localhost').searchParams.getAll('category'), ['Books', 'Category 2']);
+  app.querySelector('[data-sort-by="asc-price"]').click();
+  await tick();
+  const sorted = new URL(requests.at(-1), 'http://localhost');
+  assert.equal(sorted.searchParams.get('sortBy'), 'asc-price');
+  assert.deepEqual(sorted.searchParams.getAll('category'), ['Books', 'Category 2']);
+  app.querySelector('[data-catalog-filters]').reset();
+  await tick();
+  assert.deepEqual(selected(), ['Books', 'Category 2']);
+  app.querySelector('[data-filter-categories] input[value="Books"]').click();
+  app.querySelector('[data-catalog-filters]').dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true }));
+  await tick();
+  assert.deepEqual(selected(), ['Category 2']);
+  assert.equal(app.querySelector('h1').textContent, 'Category 2');
+  assert.ok(app.querySelector('.site-header__categories [data-category]'));
+});
+
+test('multiple categories retain search, sellers, filters and cursor pagination', async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url, options) => {
+    const path = String(url);
+    if (!path.startsWith('/api/v1/products')) return originalFetch(url, options);
+    requests.push(path);
+    const params = new URL(path, 'http://localhost').searchParams;
+    return Response.json({
+      products: [{ ...product, id: params.has('cursor') ? 2 : 1 }],
+      nextCursor: params.get('limit') === '1' || params.has('cursor') ? '' : 'next-page',
+      priceResultMin: 100, priceResultMax: 1980,
+    });
+  };
+  try {
+    window.history.replaceState({}, '', '/?category=Books&category=Category+2&query=Book&seller=Seller+2&seller=Seller+8&priceMin=120&ratingMin=3&sortBy=asc-price');
+    renderCatalogPage(app);
+    await tick();
+    assert.equal(app.querySelectorAll('[data-filter-categories] input:checked').length, 2);
+    assert.equal(app.querySelectorAll('[data-sellers] input:checked').length, 2);
+    app.querySelector('.catalog-page__load-more-wrap button').click();
+    await tick();
+    const next = new URL(requests.at(-1), 'http://localhost').searchParams;
+    assert.deepEqual(next.getAll('category'), ['Books', 'Category 2']);
+    assert.deepEqual(next.getAll('seller'), ['Seller 2', 'Seller 8']);
+    assert.equal(next.get('query'), 'Book');
+    assert.equal(next.get('priceMin'), '120');
+    assert.equal(next.get('ratingMin'), '3');
+    assert.equal(next.get('sortBy'), 'asc-price');
+    assert.equal(next.get('cursor'), 'next-page');
+    assert.equal(app.querySelectorAll('[data-product-card]').length, 2);
+    requests.length = 0;
+    app.querySelector('[data-filter-categories] input[value="Books"]').click();
+    app.querySelector('[data-catalog-filters]').dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true }));
+    await tick();
+    assert.ok(requests.filter((path) => path.startsWith('/api/v1/products'))
+      .every((path) => !new URL(path, 'http://localhost').searchParams.has('cursor')));
+    assert.equal(app.querySelectorAll('[data-product-card]').length, 1);
+    assert.deepEqual(new URL(window.location.href).searchParams.getAll('category'), ['Category 2']);
+    assert.equal(new URL(window.location.href).searchParams.get('query'), 'Book');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
 
 test('price slider uses backend maximum above 300000', async () => {

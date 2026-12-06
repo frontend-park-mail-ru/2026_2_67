@@ -69,7 +69,7 @@ async function loadProducts(page: HTMLElement, category: string | null, seller: 
 
 
     if (query) params.set('query', query);
-    if (category || query || seller) params.set('sortBy', sortBy);
+    if (filters.has('category') || query || seller) params.set('sortBy', sortBy);
     if (cursor) params.set('cursor', cursor);
     const path = params.size ? `/products?${params}` : '/products';
     const response = await authorizedFetch(path, { signal });
@@ -114,7 +114,7 @@ export function renderCatalogPage(app: HTMLElement, sortBy = 'new'): void {
   const category = selectedCategories.length === 1 ? selectedCategories[0] : null;
   const seller = searchParams.get('seller')?.trim() || null;
   const query = searchParams.get('query')?.trim() ?? '';
-  const selectedSeller = !query && !category ? seller : null;
+  const selectedSeller = !query && !selectedCategories.length ? seller : null;
   const advancedCatalog = Boolean(selectedCategories.length || query || seller);
   const heading = category || (seller ? `Товары продавца: ${seller}` : 'Каталог товаров');
   const showWinterBanner = !advancedCatalog;
@@ -199,10 +199,13 @@ export function renderCatalogPage(app: HTMLElement, sortBy = 'new'): void {
     if (advancedCatalog && sortBy !== 'new') url.searchParams.set('sortBy', sortBy);
     if (url.href !== window.location.href) window.history.pushState({}, '', url);
   }
-  const setPriceRange = advancedCatalog ? initCatalogFilters(page, category, selectedSeller, query, appliedFilters, (filters) => {
+  const setPriceRange = advancedCatalog ? initCatalogFilters(page, selectedSeller, query, appliedFilters, (filters) => {
     appliedFilters = filters;
     updateUrl();
-    if (filters.get('category') !== category || (selectedSeller && filters.get('seller') !== selectedSeller)) {
+    const categories = filters.getAll('category');
+    const categoriesChanged = categories.length !== selectedCategories.length
+      || categories.some((value) => !selectedCategories.includes(value));
+    if (categoriesChanged || (selectedSeller && filters.get('seller') !== selectedSeller)) {
       renderCatalogPage(app, sortBy);
       return;
     }
@@ -212,7 +215,7 @@ export function renderCatalogPage(app: HTMLElement, sortBy = 'new'): void {
     void (async () => {
       try {
         const params = new URLSearchParams({ limit: '1' });
-        if (category) params.set('category', category);
+        selectedCategories.forEach((value) => params.append('category', value));
         if (selectedSeller) params.set('seller', selectedSeller);
         if (query) params.set('query', query);
         const response = await authorizedFetch(`/products?${params}`);
