@@ -65,8 +65,8 @@ export function decorateStockItems(userId: string, items: CartItem[]): (CartItem
     const limited = availableCount !== undefined && item.quantity > availableCount;
     return { ...item,
       stockWarning: limited
-        ? availableCount === 0 ? 'Товара в наличии больше нет' : `Текущее допустимое количество: ${availableCount}.`
-        : isQuantityRejected(userId, item.id, item.quantity) ? 'Текущее допустимое количество недоступно.' : '',
+        ? availableCount === 0 ? 'Товара в наличии больше нет' : `Текущее допустимое количество: ${availableCount}`
+        : isQuantityRejected(userId, item.id, item.quantity) ? 'Текущее допустимое количество недоступно' : '',
       increaseDisabled: isQuantityRejected(userId, item.id, item.quantity),
     };
   });

@@ -260,7 +260,7 @@ async function submitCredentials(endpoint: 'login' | 'register', payload: Creden
 
   const token = readField(result, 'accessToken');
   if (!token) {
-    return { ok: false, errors: { form: readField(result, 'errMessage') || 'Сервер не вернул токен авторизации.' } };
+    return { ok: false, errors: { form: readField(result, 'errMessage') || 'Сервер не вернул токен авторизации' } };
   }
 
   saveSession({ accessToken: token, userId: readField(result, 'userId') });

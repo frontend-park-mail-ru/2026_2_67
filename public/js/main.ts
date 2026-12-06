@@ -17,7 +17,7 @@ import { productIdFromPath } from './shared/product-url.js';
 
 function requireApp(): HTMLElement {
   const element = document.getElementById('app');
-  if (!element) throw new Error('Контейнер приложения не найден.');
+  if (!element) throw new Error('Контейнер приложения не найден');
   return element;
 }
 
@@ -135,7 +135,7 @@ function closeCatalogMenu(): void {
 function toggleCatalogMenu(): void {
   const menu = app.querySelector('#catalog-menu');
   const button = app.querySelector('[data-catalog-toggle]');
-  if (!(menu instanceof HTMLElement) || !button) throw new Error('Меню каталога не найдено.');
+  if (!(menu instanceof HTMLElement) || !button) throw new Error('Меню каталога не найдено');
   const shouldOpen = menu.hidden;
   menu.hidden = !shouldOpen;
   button.setAttribute('aria-expanded', String(shouldOpen));
@@ -241,7 +241,7 @@ async function startApplication(): Promise<void> {
     window.setInterval(loadSettings, 15000);
     renderCurrentRoute();
   } catch {
-    app.textContent = 'Не удалось загрузить приложение. Обновите страницу.';
+    app.textContent = 'Не удалось загрузить приложение. Обновите страницу';
   }
 }
 

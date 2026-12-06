@@ -14,7 +14,7 @@ export function initCatalogFilters(page: HTMLElement, category: string | null, s
   const categoryList = form?.querySelector<HTMLElement>('[data-filter-categories]');
   const categoryToggle = form?.querySelector<HTMLButtonElement>('[data-category-toggle]');
   if (!form || !(min instanceof HTMLInputElement) || !(max instanceof HTMLInputElement)
-    || !minRange || !maxRange || !track || !error || !sellers || !toggle || !categoryList || !categoryToggle) throw new Error('Не найдены фильтры каталога.');
+    || !minRange || !maxRange || !track || !error || !sellers || !toggle || !categoryList || !categoryToggle) throw new Error('Не найдены фильтры каталога');
 
   const visibleCount = 6;
   function addOption(list: HTMLElement, name: string, value: string, checked: boolean): void {
@@ -64,7 +64,7 @@ export function initCatalogFilters(page: HTMLElement, category: string | null, s
   const ratingTrack = form.querySelector<HTMLElement>('[data-rating-track]');
   const ratingError = form.querySelector<HTMLElement>('[data-rating-error]');
   if (!ratingMin || !ratingMax || !ratingMinRange || !ratingMaxRange || !ratingTrack || !ratingError) {
-    throw new Error('Не найдены фильтры рейтинга.');
+    throw new Error('Не найдены фильтры рейтинга');
   }
   ratingMin.value = initial.get('ratingMin') ?? '';
   ratingMax.value = initial.get('ratingMax') ?? '';
@@ -76,7 +76,7 @@ export function initCatalogFilters(page: HTMLElement, category: string | null, s
     ratingTrack.style.setProperty('--end', Number(ratingMaxRange.value) / 5 * 100 + '%');
     const invalid = !ratingMin.validity.valid || !ratingMax.validity.valid
       || Number(ratingMin.value || 0) > Number(ratingMax.value || 5);
-    ratingError.textContent = invalid ? 'Укажите рейтинг от 0 до 5. Значение «От» должно быть не больше «До».' : '';
+    ratingError.textContent = invalid ? 'Укажите рейтинг от 0 до 5. Значение «От» должно быть не больше «До»' : '';
     ratingError.hidden = !invalid;
     return !invalid;
   };
@@ -103,7 +103,7 @@ export function initCatalogFilters(page: HTMLElement, category: string | null, s
       initial.getAll('category').includes(item.category)));
     updateCategories();
   }).catch(() => {
-    if (page.isConnected && !category) categoryList.textContent = 'Не удалось загрузить категории.';
+    if (page.isConnected && !category) categoryList.textContent = 'Не удалось загрузить категории';
   });
   categoryList.addEventListener('change', (event) => {
     if (!(event.target instanceof HTMLInputElement) || !event.target.checked) return;
@@ -124,11 +124,11 @@ export function initCatalogFilters(page: HTMLElement, category: string | null, s
   const validate = (): boolean => {
     const fields = [min, max];
     let message = '';
-    if (fields.some((field) => field.validity.badInput || (field.value && !Number.isFinite(Number(field.value))))) message = 'Введите корректную цену.';
-    else if (fields.some((field) => field.value && Number(field.value) < 0)) message = 'Цена не может быть отрицательной.';
-    else if (fields.some((field) => field.value && Number(field.value) > Number.MAX_SAFE_INTEGER / 100)) message = 'Цена слишком велика.';
-    else if (fields.some((field) => field.value && !Number.isInteger(Number(field.value)))) message = 'Укажите цену в целых рублях.';
-    else if (min.value && max.value && Number(min.value) > Number(max.value)) message = 'Цена «От» не может превышать цену «До».';
+    if (fields.some((field) => field.validity.badInput || (field.value && !Number.isFinite(Number(field.value))))) message = 'Введите корректную цену';
+    else if (fields.some((field) => field.value && Number(field.value) < 0)) message = 'Цена не может быть отрицательной';
+    else if (fields.some((field) => field.value && Number(field.value) > Number.MAX_SAFE_INTEGER / 100)) message = 'Цена слишком велика';
+    else if (fields.some((field) => field.value && !Number.isInteger(Number(field.value)))) message = 'Укажите цену в целых рублях';
+    else if (min.value && max.value && Number(min.value) > Number(max.value)) message = 'Цена «От» не может превышать цену «До»';
     error.textContent = message;
     error.hidden = !message;
     return !message;
@@ -221,7 +221,7 @@ export function initCatalogFilters(page: HTMLElement, category: string | null, s
         initial.getAll('seller').includes(item.name)));
       updateSellers();
     } catch {
-      if (page.isConnected && !seller) sellers.textContent = 'Не удалось загрузить продавцов.';
+      if (page.isConnected && !seller) sellers.textContent = 'Не удалось загрузить продавцов';
     }
   })();
 

@@ -16,7 +16,7 @@ function requireElement(parent: Element, selector: string): Element {
 function requireCheckoutLink(parent: Element): HTMLAnchorElement {
   const link = requireElement(parent, '.cart-page__checkout');
   if (!(link instanceof HTMLAnchorElement)) {
-    throw new Error('Ссылка оформления заказа не найдена.');
+    throw new Error('Ссылка оформления заказа не найдена');
   }
   return link;
 }
@@ -50,7 +50,7 @@ export function renderCartPage(app: HTMLElement): void {
     const missing = cart.getMinOrderRemaining();
     remaining.textContent = '';
     if (!settings.checkoutEnabled) {
-      remaining.textContent = 'Оформление заказов временно недоступно.';
+      remaining.textContent = 'Оформление заказов временно недоступно';
     } else if (missing > 0 && !cart.isLoading()) {
       remaining.textContent = `Добавьте товаров ещё на ${formatMoney(missing)}`;
     }

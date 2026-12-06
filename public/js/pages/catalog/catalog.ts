@@ -294,7 +294,7 @@ export function renderCatalogPage(app: HTMLElement, sortBy = 'new'): void {
       true, quantity, cart.isIncreaseDisabled(productId), getStockWarning(productId),
     );
     const newControls = template.content.querySelector('[data-cart-controls]');
-    if (!newControls) throw new Error('Не найдены элементы управления корзиной.');
+    if (!newControls) throw new Error('Не найдены элементы управления корзиной');
     if (!oldControls) {
       card.append(newControls);
       return;
@@ -304,7 +304,7 @@ export function renderCatalogPage(app: HTMLElement, sortBy = 'new'): void {
     oldControls.setAttribute('aria-busy', String(cart.isUpdating()));
     if (hadFocus && !oldControls.contains(document.activeElement)) {
       const focusTarget = oldControls.querySelector('.product-card__decrease:not(:disabled), .product-card__increase:not(:disabled), .product-card__add-to-cart:not(:disabled), .product-card__stock-warning');
-      if (!(focusTarget instanceof HTMLElement)) throw new Error('Не найдена кнопка корзины.');
+      if (!(focusTarget instanceof HTMLElement)) throw new Error('Не найдена кнопка корзины');
       focusTarget.focus();
     }
   }
@@ -315,7 +315,7 @@ export function renderCatalogPage(app: HTMLElement, sortBy = 'new'): void {
     }
 
     if (products.length === 0) {
-      grid.textContent = query ? 'По вашему запросу ничего не найдено.' : category ? 'В этой категории пока нет товаров.' : 'Товары пока не добавлены.';
+      grid.textContent = query ? 'По вашему запросу ничего не найдено' : category ? 'В этой категории пока нет товаров' : 'Товары пока не добавлены';
       return;
     }
 
@@ -340,7 +340,7 @@ export function renderCatalogPage(app: HTMLElement, sortBy = 'new'): void {
   }
 
   function appendProducts(loadedProducts: ProductCard[], cursor: string): void {
-    if (products === null) throw new TypeError('Товары ещё не загружены.');
+    if (products === null) throw new TypeError('Товары ещё не загружены');
     const ids = new Set(products.map((product) => product.id));
     const unique = loadedProducts.filter((product) => !ids.has(product.id) && !!ids.add(product.id));
     products.push(...unique);
@@ -378,7 +378,7 @@ export function renderCatalogPage(app: HTMLElement, sortBy = 'new'): void {
       if (hadProducts) {
         if (countLabel) countLabel.textContent = 'Не удалось обновить товары';
       } else {
-        grid.innerHTML = '<p class="catalog-page__message" role="alert">Не удалось загрузить товары. <button type="button" data-retry-products>Повторить</button></p>';
+        grid.innerHTML = '<p class="catalog-page__message" role="alert">Не удалось загрузить товары <button type="button" data-retry-products>Повторить</button></p>';
       }
     }
     if (loaded && append) seenCursors.add(requestedCursor);

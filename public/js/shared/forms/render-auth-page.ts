@@ -55,17 +55,34 @@ function bindPasswordVisibility(form: HTMLFormElement): void {
 export function renderAuthPage(app: HTMLElement, template: () => string, validate: ValidateForm, onSuccess: () => void): void {
   app.innerHTML = template();
   const form = app.querySelector('[data-auth-form]');
-  if (!(form instanceof HTMLFormElement)) throw new Error('Форма авторизации не найдена.');
+  if (!(form instanceof HTMLFormElement)) throw new Error('Форма авторизации не найдена');
   bindPasswordVisibility(form);
 
   if (form.dataset.authForm === 'signup') {
     const passwordInput = form.elements.namedItem('password');
     const passwordError = form.querySelector('[data-error-for="password"]');
-    if (!(passwordInput instanceof HTMLInputElement) || !passwordError) throw new Error('Поле пароля не найдено.');
+    if (!(passwordInput instanceof HTMLInputElement) || !passwordError) throw new Error('Поле пароля не найдено');
+    const repeatInput = form.elements.namedItem('passwordRepeat');
+    const repeatError = form.querySelector('[data-error-for="passwordRepeat"]');
+    if (!(repeatInput instanceof HTMLInputElement) || !repeatError) throw new Error('Поле повторения пароля не найдено');
+    let repeatEdited = false;
+
+    const updateRepeatError = (): void => {
+      const errors: SignupErrors = validate(readFormValues(form));
+      const error = errors.passwordRepeat || '';
+      repeatError.textContent = error;
+      repeatInput.setAttribute('aria-invalid', String(Boolean(error)));
+    };
+
     passwordInput.addEventListener('input', () => {
       const error = validate(readFormValues(form)).password || '';
       passwordError.textContent = error;
       passwordInput.setAttribute('aria-invalid', String(Boolean(error)));
+      if (repeatEdited || repeatInput.value) updateRepeatError();
+    });
+    repeatInput.addEventListener('input', () => {
+      repeatEdited = true;
+      updateRepeatError();
     });
   }
 
@@ -77,7 +94,7 @@ export function renderAuthPage(app: HTMLElement, template: () => string, validat
 
     renderFieldErrors(form, errors, 'passwordRepeat' in errors && errors.passwordRepeat ? ['password'] : []);
     const message = app.querySelector('[data-form-message]');
-    if (!message) throw new Error('Сообщение формы авторизации не найдено.');
+    if (!message) throw new Error('Сообщение формы авторизации не найдено');
     message.textContent = '';
 
     if (!isValid) {
@@ -85,7 +102,7 @@ export function renderAuthPage(app: HTMLElement, template: () => string, validat
     }
 
     const submitButton = form.querySelector('[type="submit"]');
-    if (!(submitButton instanceof HTMLButtonElement)) throw new Error('Кнопка отправки не найдена.');
+    if (!(submitButton instanceof HTMLButtonElement)) throw new Error('Кнопка отправки не найдена');
     submitButton.disabled = true;
     const normalizedEmail = values.email.trim().toLowerCase();
     const isLogin = form.dataset.authForm === 'login';
@@ -120,10 +137,10 @@ export function renderAuthPage(app: HTMLElement, template: () => string, validat
         renderFieldErrors(form, fieldErrors);
         message.textContent = Object.keys(fieldErrors).length
           ? ''
-          : getErrorText(responseErrors, 'errMessage') || getErrorText(responseErrors, 'form') || 'Не удалось выполнить запрос. Попробуйте позже.';
+          : getErrorText(responseErrors, 'errMessage') || getErrorText(responseErrors, 'form') || 'Не удалось выполнить запрос. Попробуйте позже';
       })
       .catch(() => {
-        message.textContent = 'Не удалось связаться с сервером. Попробуйте позже.';
+        message.textContent = 'Не удалось связаться с сервером. Попробуйте позже';
       })
       .finally(() => {
         submitButton.disabled = false;

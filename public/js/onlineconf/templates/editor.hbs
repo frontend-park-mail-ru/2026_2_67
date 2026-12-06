@@ -4,7 +4,7 @@
     <form data-editor novalidate>
       <section class="panel block"><h2>Сведения о ключе</h2>
         <label>Название<input id="name" name="key" required value="{{entry.key}}" {{#if editing}}readonly{{/if}} aria-describedby="name-hint"></label>
-        <small id="name-hint">Имя ключа внутри scope.</small>
+        <small id="name-hint">Имя ключа внутри scope</small>
         <label>Описание<textarea id="description" name="description">{{entry.description}}</textarea></label>
         <div class="pair"><label>Тип<select id="type" name="kind" {{#if editing}}disabled{{/if}}><option value="configs" {{#if isConfig}}selected{{/if}}>Config</option><option value="flags" {{#unless isConfig}}selected{{/unless}}>Feature Flag</option></select></label>
         <label>Scope<input id="scope" name="scope" required value="{{entry.scope}}" {{#if editing}}readonly{{/if}}></label></div>
@@ -16,7 +16,7 @@
       <fieldset id="flag" aria-label="Настройки флага" {{#if isConfig}}hidden disabled{{/if}}>
         <section class="panel block"><h2>Состояние флага</h2><label class="check"><input id="enabled" name="enabled" type="checkbox" role="switch" {{#if entry.enabled}}checked{{/if}}> Флаг включён</label></section>
         <section class="panel block"><h2>Процент раскатки</h2><div class="rollout"><input id="slider" type="range" min="0" max="100" value="{{entry.rolloutPercent}}" aria-label="Процент раскатки"><label class="number"><input id="percent" name="rolloutPercent" type="number" min="0" max="100" step="1" required value="{{entry.rolloutPercent}}"> %</label></div></section>
-        <section class="panel block"><h2>Пользователи</h2><p id="ids-hint">Введите числовые ID через запятую или каждый с новой строки.</p>
+        <section class="panel block"><h2>Пользователи</h2><p id="ids-hint">Введите числовые ID через запятую или каждый с новой строки</p>
           <div class="pair"><label>Принудительно включить<textarea id="include" name="whitelist" aria-describedby="ids-hint">{{whitelist}}</textarea></label>
           <label>Исключить<textarea id="exclude" name="blacklist" aria-describedby="ids-hint">{{blacklist}}</textarea></label></div>
         </section>
@@ -30,7 +30,7 @@
         <dt>ID ключа</dt><dd>{{entry.id}}</dd><dt>Создан</dt><dd>{{createdDate}}</dd><dt>Обновлён</dt><dd>{{updatedDate}}</dd><dt>Описание</dt><dd>{{entry.description}}</dd><dt>Тип</dt><dd>{{kindLabel}}</dd><dt>Scope</dt><dd>{{entry.scope}}</dd>
       </dl>{{#unless isConfig}}<form id="evaluate" data-evaluate><label>ID пользователя<input name="userId" type="number" min="1" step="1" required></label><button type="submit">Проверить раскатку на пользователя</button><output aria-live="polite"></output></form>{{/unless}}</section>
       <section id="history" role="tabpanel" hidden>
-        {{#each history}}<article><small>{{date}} · ID {{changedBy}}</small><h3>{{action}}</h3>{{#each changes}}<p>{{label}}: {{before}} → {{after}}</p>{{/each}}</article>{{else}}<p>История для этого ключа пока недоступна.</p>{{/each}}
+        {{#each history}}<article><small>{{date}} · ID {{changedBy}}</small><h3>{{action}}</h3>{{#each changes}}<p>{{label}}: {{before}} → {{after}}</p>{{/each}}</article>{{else}}<p>История для этого ключа пока недоступна</p>{{/each}}
       </section>
     </aside>{{/if}}
   </div>

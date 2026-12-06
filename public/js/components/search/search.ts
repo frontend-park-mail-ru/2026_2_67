@@ -7,15 +7,15 @@ type SearchSeller = { name: string };
 async function fetchSuggestions<T>(resource: string, key: string, query: string, limit: number, signal: AbortSignal, isItem: (item: unknown) => item is T): Promise<T[]> {
   const params = new URLSearchParams({ query, limit: String(limit) });
   const response = await fetch(`/api/v1/${resource}/search?${params}`, { signal, credentials: 'include' });
-  if (!response.ok) throw new Error(`Не удалось загрузить ${resource}.`);
+  if (!response.ok) throw new Error(`Не удалось загрузить ${resource}`);
   const result: unknown = await response.json();
   if (!result || typeof result !== 'object' || !(key in result)) {
-    throw new Error(`Неверный ответ поиска ${resource}.`);
+    throw new Error(`Неверный ответ поиска ${resource}`);
   }
   const values = (result as Record<string, unknown>)[key];
-  if (!Array.isArray(values)) throw new Error(`Неверный ответ поиска ${resource}.`);
+  if (!Array.isArray(values)) throw new Error(`Неверный ответ поиска ${resource}`);
   const items: unknown[] = values;
-  if (!items.every(isItem)) throw new Error(`Неверные данные поиска ${resource}.`);
+  if (!items.every(isItem)) throw new Error(`Неверные данные поиска ${resource}`);
   return items.slice(0, limit);
 }
 
@@ -102,14 +102,14 @@ export function initSearch(app: HTMLElement): () => void {
             item.append(link);
             products.append(item);
           }
-          productStatus.textContent = products.childElementCount ? '' : 'Товары не найдены.';
+          productStatus.textContent = products.childElementCount ? '' : 'Товары не найдены';
           productSection.hidden = false;
           panel.hidden = false;
         })
         .catch(() => {
           if (!isCurrent()) return;
           products.replaceChildren();
-          productStatus.textContent = 'Не удалось загрузить товары. Измените запрос или повторно выберите поле поиска.';
+          productStatus.textContent = 'Не удалось загрузить товары. Измените запрос или повторно выберите поле поиска';
           productSection.hidden = false;
           panel.hidden = false;
         });
@@ -132,7 +132,7 @@ export function initSearch(app: HTMLElement): () => void {
       }).catch(() => {
         if (isCurrent()) {
           categorySection.hidden = false;
-          categoryStatus.textContent = 'Не удалось загрузить категории. Измените запрос или повторно выберите поле поиска.';
+          categoryStatus.textContent = 'Не удалось загрузить категории. Измените запрос или повторно выберите поле поиска';
           panel.hidden = false;
         }
       });
@@ -155,7 +155,7 @@ export function initSearch(app: HTMLElement): () => void {
       }).catch(() => {
         if (isCurrent()) {
           sellerSection.hidden = false;
-          sellerStatus.textContent = 'Не удалось загрузить продавцов. Измените запрос или повторно выберите поле поиска.';
+          sellerStatus.textContent = 'Не удалось загрузить продавцов. Измените запрос или повторно выберите поле поиска';
           panel.hidden = false;
         }
       });

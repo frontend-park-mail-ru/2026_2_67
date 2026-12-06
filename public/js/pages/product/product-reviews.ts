@@ -61,7 +61,7 @@ export function productReviewsView(product: ApiProduct, data?: ProductReviews, f
       count: count ?? '—',
       percent: marksCount && count ? Math.round(count / marksCount * 100) : 0,
     })),
-    emptyMessage: data ? 'Отзывов пока нет.' : failed ? 'Не удалось загрузить отзывы.' : 'Загрузка отзывов…',
+    emptyMessage: data ? 'Отзывов пока нет' : failed ? 'Не удалось загрузить отзывы' : 'Загрузка отзывов…',
     items: (data?.reviews ?? []).filter((review) => review.review.trim()).map((review) => {
       const text = review.review.trim();
       const firstLines = text.split(/\r?\n/, 4).join('\n');
@@ -168,7 +168,7 @@ export function initProductReviews(container: HTMLElement, product: ApiProduct, 
       }
       if (!response.ok) throw new Error(`Не удалось загрузить отзывы: ${response.status}`);
       const result: unknown = await response.json();
-      if (!isProductReviews(result) || (cursor && result.nextCursor === cursor)) throw new Error('Неверный формат отзывов.');
+      if (!isProductReviews(result) || (cursor && result.nextCursor === cursor)) throw new Error('Неверный формат отзывов');
       if (current !== request || !container.isConnected) return;
       const existingIds = new Set(data?.reviews.map((review) => review.buyerId));
       const newReviews = result.reviews.filter((review) => {

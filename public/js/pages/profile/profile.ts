@@ -131,7 +131,7 @@ export function renderProfilePage(app: HTMLElement): void {
   }
   editableDialogs.forEach((editor) => {
     const apply = requireElement(editor, '.profile-edit-dialog__apply');
-    if (!(apply instanceof HTMLButtonElement)) throw new Error('Кнопка сохранения профиля не найдена.');
+    if (!(apply instanceof HTMLButtonElement)) throw new Error('Кнопка сохранения профиля не найдена');
     const message = document.createElement('p');
     message.className = 'profile-edit-dialog__message';
     message.setAttribute('role', 'alert');
@@ -152,7 +152,7 @@ export function renderProfilePage(app: HTMLElement): void {
     apply.addEventListener('click', async () => {
       if (!user?.userId || apply.disabled) return;
       if (!(Object.keys(errorNames) as (keyof ProfileFields)[]).every((key) => typeof user[key] === 'string')) {
-        message.textContent = 'Не удалось загрузить профиль. Обновите страницу и попробуйте снова.';
+        message.textContent = 'Не удалось загрузить профиль. Обновите страницу и попробуйте снова';
         return;
       }
       message.textContent = '';
@@ -171,26 +171,26 @@ export function renderProfilePage(app: HTMLElement): void {
         const invalidSurname = fields.surname !== '' && !PERSON_NAME_PATTERN.test(fields.surname.trim());
         const invalidPatronymic = fields.patronymic !== '' && !PERSON_NAME_PATTERN.test(fields.patronymic.trim());
         if (invalidName) {
-          requireElement(editor, '[data-profile-error="name"]').textContent = 'Имя может содержать только буквы, пробелы, дефисы и апострофы.';
+          requireElement(editor, '[data-profile-error="name"]').textContent = 'Имя может содержать только буквы, пробелы, дефисы и апострофы';
           requireInput(editor, 'input[name="name"]').setAttribute('aria-invalid', 'true');
         }
         if (invalidSurname) {
-          requireElement(editor, '[data-profile-error="surname"]').textContent = 'Фамилия может содержать только буквы, пробелы, дефисы и апострофы.';
+          requireElement(editor, '[data-profile-error="surname"]').textContent = 'Фамилия может содержать только буквы, пробелы, дефисы и апострофы';
           requireInput(editor, 'input[name="surname"]').setAttribute('aria-invalid', 'true');
         }
         if (invalidPatronymic) {
-          requireElement(editor, '[data-profile-error="patronymic"]').textContent = 'Отчество может содержать только буквы, пробелы, дефисы и апострофы.';
+          requireElement(editor, '[data-profile-error="patronymic"]').textContent = 'Отчество может содержать только буквы, пробелы, дефисы и апострофы';
           requireInput(editor, 'input[name="patronymic"]').setAttribute('aria-invalid', 'true');
         }
         if (invalidName || invalidSurname || invalidPatronymic) return;
 
         let dateError = '';
         if (birthDateInput.validity.badInput) {
-          dateError = 'Введите корректную дату рождения.';
+          dateError = 'Введите корректную дату рождения';
         } else if (birthDateInput.validity.rangeUnderflow) {
-          dateError = 'Дата рождения не может быть раньше 01.01.1909.';
+          dateError = 'Дата рождения не может быть раньше 01.01.1909';
         } else if (birthDateInput.validity.rangeOverflow) {
-          dateError = 'Дата рождения не может быть позже сегодняшнего дня.';
+          dateError = 'Дата рождения не может быть позже сегодняшнего дня';
         }
         if (dateError) {
           requireElement(editor, '[data-profile-error="birthDate"]').textContent = dateError;
@@ -210,7 +210,7 @@ export function renderProfilePage(app: HTMLElement): void {
       if (editor === phoneDialog) {
         const digits = phoneDigits(phoneInput.value);
         if (digits.length > 0 && digits.length < 10) {
-          requireElement(editor, '[data-profile-error="telephone"]').textContent = 'Введите 10 цифр после +7.';
+          requireElement(editor, '[data-profile-error="telephone"]').textContent = 'Введите 10 цифр после +7';
           phoneInput.setAttribute('aria-invalid', 'true');
           return;
         }
@@ -237,13 +237,13 @@ export function renderProfilePage(app: HTMLElement): void {
             }
           });
           message.textContent = shown ? '' : errorText(error.details, 'errMessage')
-            || errorText(error.details, 'message') || 'Проверьте данные профиля.';
+            || errorText(error.details, 'message') || 'Проверьте данные профиля';
         } else if (error instanceof ProfileRequestError) {
-          message.textContent = ({ 400: 'Некорректный запрос.', 403: 'Нет доступа к изменению профиля.',
-            404: 'Профиль не найден.', 405: 'Сохранение профиля пока не поддерживается сервером.' } as Record<number, string>)[error.status]
-            || 'Не удалось сохранить профиль. Попробуйте позже.';
+          message.textContent = ({ 400: 'Некорректный запрос', 403: 'Нет доступа к изменению профиля',
+            404: 'Профиль не найден', 405: 'Сохранение профиля пока не поддерживается сервером' } as Record<number, string>)[error.status]
+            || 'Не удалось сохранить профиль. Попробуйте позже';
         } else {
-          message.textContent = 'Не удалось сохранить профиль. Попробуйте позже.';
+          message.textContent = 'Не удалось сохранить профиль. Попробуйте позже';
         }
       } finally {
         apply.disabled = false;
@@ -277,7 +277,7 @@ export function renderProfilePage(app: HTMLElement): void {
   const passwordRules = requireElement(passwordDialog, '#profile-new-password-rules');
   const passwordMessage = requireElement(passwordDialog, '#profile-password-message');
   const applyPassword = requireElement(passwordDialog, '.profile-edit-dialog__apply');
-  if (!(applyPassword instanceof HTMLButtonElement)) throw new Error('Кнопка смены пароля не найдена.');
+  if (!(applyPassword instanceof HTMLButtonElement)) throw new Error('Кнопка смены пароля не найдена');
   // Показываем только те правила, которым новый пароль ещё не соответствует.
   function updatePasswordRules(): void {
     const missingRules = getMissingPasswordRequirements(newPasswordInput.value);
@@ -295,11 +295,11 @@ export function renderProfilePage(app: HTMLElement): void {
     if (applyPassword.disabled) return;
     passwordMessage.textContent = '';
     if (getMissingPasswordRequirements(newPasswordInput.value)) {
-      passwordMessage.textContent = 'Проверьте требования к новому паролю.';
+      passwordMessage.textContent = 'Проверьте требования к новому паролю';
       return;
     }
     if (newPasswordInput.value !== confirmPasswordInput.value) {
-      passwordMessage.textContent = 'Пароли не совпадают.';
+      passwordMessage.textContent = 'Пароли не совпадают';
       return;
     }
     applyPassword.disabled = true;
@@ -311,14 +311,14 @@ export function renderProfilePage(app: HTMLElement): void {
       }
       if (response.status === 422) {
         const details: unknown = await response.json().catch(() => ({}));
-        passwordMessage.textContent = errorText(details, 'passwordErrMessage') || 'Проверьте новый пароль.';
+        passwordMessage.textContent = errorText(details, 'passwordErrMessage') || 'Проверьте новый пароль';
       } else if (response.status === 401 || response.status === 403) {
-        passwordMessage.textContent = 'Не удалось подтвердить вход. Войдите в аккаунт снова.';
+        passwordMessage.textContent = 'Не удалось подтвердить вход. Войдите в аккаунт снова';
       } else {
-        passwordMessage.textContent = 'Не удалось изменить пароль. Попробуйте позже.';
+        passwordMessage.textContent = 'Не удалось изменить пароль. Попробуйте позже';
       }
     } catch {
-      passwordMessage.textContent = 'Не удалось изменить пароль. Попробуйте позже.';
+      passwordMessage.textContent = 'Не удалось изменить пароль. Попробуйте позже';
     } finally {
       applyPassword.disabled = false;
     }
@@ -341,7 +341,7 @@ export function renderProfilePage(app: HTMLElement): void {
   if (!(photoAvatarImageCandidate instanceof HTMLImageElement)) throw new Error('Photo preview image not found.');
   const photoAvatarImage: HTMLImageElement = photoAvatarImageCandidate;
   const savePhotoCandidate = requireElement(photoDialog, '.profile-edit-dialog__apply');
-  if (!(savePhotoCandidate instanceof HTMLButtonElement)) throw new Error('Кнопка сохранения фото не найдена.');
+  if (!(savePhotoCandidate instanceof HTMLButtonElement)) throw new Error('Кнопка сохранения фото не найдена');
   const savePhoto: HTMLButtonElement = savePhotoCandidate;
   const currentPhotoStatus = photoStatus.textContent ?? '';
   const savedPhotoSrc = avatarUrl || '/images/profile-avatar-placeholder.png';
@@ -392,7 +392,7 @@ export function renderProfilePage(app: HTMLElement): void {
     photoAvatarImage.onerror = () => {
       if (pendingPhotoPreviewUrl !== previewUrl) return;
       restorePhotoPreview();
-      photoStatus.textContent = 'Не удалось открыть выбранный файл как изображение.';
+      photoStatus.textContent = 'Не удалось открыть выбранный файл как изображение';
     };
     photoAvatarImage.src = pendingPhotoPreviewUrl;
     if (previousPreviewUrl) URL.revokeObjectURL(previousPreviewUrl);
@@ -403,7 +403,7 @@ export function renderProfilePage(app: HTMLElement): void {
     if (!user?.userId || savePhoto.disabled) return;
     const file = photoFile.files?.[0];
     if (!file) {
-      photoStatus.textContent = 'Сначала выберите файл.';
+      photoStatus.textContent = 'Сначала выберите файл';
       return;
     }
     const selectionId = photoSelectionId;
@@ -430,8 +430,8 @@ export function renderProfilePage(app: HTMLElement): void {
     } catch (error) {
       restorePhotoPreview();
       photoStatus.textContent = error instanceof ProfileRequestError && error.status === 422
-        ? errorText(error.details, 'avatarErrMessage') || 'Не удалось сохранить фото. Проверьте данные профиля.'
-        : 'Не удалось сохранить фото. Попробуйте ещё раз.';
+        ? errorText(error.details, 'avatarErrMessage') || 'Не удалось сохранить фото. Проверьте данные профиля'
+        : 'Не удалось сохранить фото. Попробуйте ещё раз';
     } finally {
       photoFile.disabled = false;
       savePhoto.disabled = false;
@@ -460,7 +460,7 @@ export function renderProfilePage(app: HTMLElement): void {
 
   // Кнопка «Отмена» закрывает то окно профиля, в котором находится.
   page.querySelectorAll('.profile-edit-dialog').forEach((editDialog) => {
-    if (!(editDialog instanceof HTMLDialogElement)) throw new Error('Не найден диалог профиля.');
+    if (!(editDialog instanceof HTMLDialogElement)) throw new Error('Не найден диалог профиля');
     requireElement(editDialog, '.profile-edit-dialog__cancel').addEventListener('click', () => {
       editDialog.close();
     });

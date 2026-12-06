@@ -39,7 +39,7 @@ export interface CartController {
 function requireCartElement(page: Element, selector: string): HTMLElement {
   const element = page.querySelector(selector);
   if (!(element instanceof HTMLElement)) {
-    throw new Error('Не найдены элементы корзины.');
+    throw new Error('Не найдены элементы корзины');
   }
   return element;
 }
@@ -207,7 +207,7 @@ export function initCart(page: Element, userId: string | undefined, onCartChange
     } catch {
       if (loadVersion !== cartLoadVersion) return;
       cart = null;
-      errorMessage = 'Не удалось загрузить корзину. Обновите страницу и попробуйте снова.';
+      errorMessage = 'Не удалось загрузить корзину. Обновите страницу и попробуйте снова';
     }
     updatePage(null);
   }
@@ -295,8 +295,8 @@ export function initCart(page: Element, userId: string | undefined, onCartChange
         pendingCounts.delete(productId);
         rebuildCart();
         errorMessage = stockExceeded
-          ? target === 1 ? 'Товара сейчас нет в наличии.' : 'Выбранного количества нет в наличии.'
-          : 'Не удалось обновить корзину. Попробуйте снова.';
+          ? target === 1 ? 'Товара сейчас нет в наличии' : 'Выбранного количества нет в наличии'
+          : 'Не удалось обновить корзину. Попробуйте снова';
       }
       settleMutation(productId, version, false);
     } finally {

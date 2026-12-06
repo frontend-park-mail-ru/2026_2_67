@@ -49,7 +49,7 @@ export async function renderProductPage(app: HTMLElement, id: number, navigate: 
   app.innerHTML = productPageTemplate({ user });
   const page = app.querySelector('.product-page');
   const body = app.querySelector('.product-page__body');
-  if (!(page instanceof HTMLElement) || !(body instanceof HTMLElement)) throw new Error('Страница товара не найдена.');
+  if (!(page instanceof HTMLElement) || !(body instanceof HTMLElement)) throw new Error('Страница товара не найдена');
 
   page.querySelector('[data-product-back]')?.addEventListener('click', (event) => {
     event.preventDefault();
@@ -63,7 +63,7 @@ export async function renderProductPage(app: HTMLElement, id: number, navigate: 
   if (!page.isConnected) return;
   if (!product) {
     document.title = 'VibeMarket — Товар недоступен';
-    body.innerHTML = '<div class="product-page__empty" role="alert"><h1>Не удалось открыть товар</h1><p>Сведения об этом товаре сейчас недоступны. Попробуйте найти его в каталоге.</p><a href="/" data-page="catalog">Перейти в каталог</a></div>';
+    body.innerHTML = '<div class="product-page__empty" role="alert"><h1>Не удалось открыть товар</h1><p>Сведения об этом товаре сейчас недоступны. Попробуйте найти его в каталоге</p><a href="/" data-page="catalog">Перейти в каталог</a></div>';
     body.setAttribute('aria-busy', 'false');
     return;
   }
@@ -121,7 +121,7 @@ export async function renderProductPage(app: HTMLElement, id: number, navigate: 
     watchSettings(dialog, () => {
       if (editing || !dialog.open || saving || !publish || !error) return;
       publish.disabled = !settings.reviewsEnabled;
-      error.textContent = settings.reviewsEnabled ? '' : 'Публикация отзывов временно недоступна.';
+      error.textContent = settings.reviewsEnabled ? '' : 'Публикация отзывов временно недоступна';
     });
     reviewsSection?.addEventListener('click', async (event) => {
       if (!(event.target instanceof Element) || !event.target.closest('[data-write-review], [data-own-review]')) return;
@@ -142,7 +142,7 @@ export async function renderProductPage(app: HTMLElement, id: number, navigate: 
       if (editing) {
         error.textContent = 'Загрузка отзыва…';
       } else if (!settings.reviewsEnabled) {
-        error.textContent = 'Публикация отзывов временно недоступна.';
+        error.textContent = 'Публикация отзывов временно недоступна';
       }
       dialog.showModal();
       if (!editing || !user) return;
@@ -162,7 +162,7 @@ export async function renderProductPage(app: HTMLElement, id: number, navigate: 
         publish.disabled = false;
         error.textContent = '';
       } catch {
-        if (current === opened && dialog.open) error.textContent = 'Не удалось загрузить ваш отзыв. Откройте его ещё раз.';
+        if (current === opened && dialog.open) error.textContent = 'Не удалось загрузить ваш отзыв. Откройте его ещё раз';
       }
     });
     rating.addEventListener('pointerover', (event) => {
@@ -177,12 +177,12 @@ export async function renderProductPage(app: HTMLElement, id: number, navigate: 
       event.preventDefault();
       if (!publish || !text || !error || publish.disabled) return;
       if (!editing && !settings.reviewsEnabled) {
-        error.textContent = 'Публикация отзывов временно недоступна.';
+        error.textContent = 'Публикация отзывов временно недоступна';
         return;
       }
       const value = getRating();
       if (!value) {
-        error.textContent = 'Выберите оценку от 1 до 5 звёзд.';
+        error.textContent = 'Выберите оценку от 1 до 5 звёзд';
         return;
       }
       error.textContent = '';
@@ -205,23 +205,23 @@ export async function renderProductPage(app: HTMLElement, id: number, navigate: 
           highlightStars(0);
           void reloadReviews?.();
         } else if (response.status === 401 || response.status === 403) {
-          error.textContent = 'Не удалось подтвердить вход. Войдите в аккаунт снова.';
+          error.textContent = 'Не удалось подтвердить вход. Войдите в аккаунт снова';
         } else if (response.status === 409) {
-          error.textContent = 'Вы уже оставили отзыв на этот товар.';
+          error.textContent = 'Вы уже оставили отзыв на этот товар';
           void reloadReviews?.();
         } else if (response.status === 422) {
           const details: unknown = await response.json().catch(() => null);
           error.textContent = details && typeof details === 'object'
             && 'errMessage' in details && typeof details.errMessage === 'string'
-            ? details.errMessage : 'Оставить отзыв можно после получения товара. Проверьте оценку.';
+            ? details.errMessage : 'Оставить отзыв можно после получения товара. Проверьте оценку';
           void reloadReviews?.();
         } else if (response.status === 404) {
-          error.textContent = editing ? 'Отзыв не найден.' : 'Товар не найден.';
+          error.textContent = editing ? 'Отзыв не найден' : 'Товар не найден';
         } else {
-          error.textContent = 'Не удалось сохранить отзыв. Попробуйте ещё раз.';
+          error.textContent = 'Не удалось сохранить отзыв. Попробуйте ещё раз';
         }
       } catch {
-        if (page.isConnected) error.textContent = 'Не удалось связаться с сервером. Попробуйте ещё раз.';
+        if (page.isConnected) error.textContent = 'Не удалось связаться с сервером. Попробуйте ещё раз';
       } finally {
         saving = false;
         publish.disabled = !editing && !settings.reviewsEnabled;

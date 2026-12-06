@@ -93,16 +93,16 @@ export function renderCheckoutPage(app: HTMLElement, onEmptyCart: () => void = (
     totalPrice.textContent = formattedTotal;
     limitsStatus.textContent = '';
     if (!settings.checkoutEnabled) {
-      limitsStatus.textContent = 'Оформление заказов временно недоступно.';
+      limitsStatus.textContent = 'Оформление заказов временно недоступно';
     } else if (cart.getMinOrderRemaining() > 0) {
-      limitsStatus.textContent = 'Добавьте товаров до минимальной суммы заказа.';
+      limitsStatus.textContent = 'Добавьте товаров до минимальной суммы заказа';
     }
     limitsStatus.hidden = !limitsStatus.textContent;
     submitButton.disabled = !user?.userId || !cart.canCheckout() || !selectedPickupPoint || isSubmitting || !availabilityConfirmed || previewErrors.size > 0;
   }
 
   async function checkPreview(coordinates: PickupPoint): Promise<void> {
-    if (!user) throw new Error('Пользователь не найден.');
+    if (!user) throw new Error('Пользователь не найден');
     const response = await authorizedFetch(`/buyers/${encodeURIComponent(user.userId)}/basket/preview`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -115,9 +115,9 @@ export function renderCheckoutPage(app: HTMLElement, onEmptyCart: () => void = (
       availabilityConfirmed = false;
       renderCheckout();
       // Предупреждение об остатках показываем возле кнопки заказа.
-      orderStatus.textContent = 'Некоторые товары недоступны. Проверьте корзину.';
+      orderStatus.textContent = 'Некоторые товары недоступны. Проверьте корзину';
       orderStatus.classList.add('checkout-page__order-status--error');
-      throw new ProductsUnavailableError('Некоторые товары недоступны. Проверьте корзину.');
+      throw new ProductsUnavailableError('Некоторые товары недоступны. Проверьте корзину');
     }
     if (!response.ok) throw new Error(`Не удалось проверить наличие: ${response.status}`);
     previewErrors.clear();
@@ -133,8 +133,8 @@ export function renderCheckoutPage(app: HTMLElement, onEmptyCart: () => void = (
       if (!response.ok) throw new Error(`Не удалось загрузить пункты выдачи: ${response.status}`);
       const result: unknown = await response.json();
       const points: unknown = typeof result === 'object' && result !== null && 'pickupPoints' in result ? result.pickupPoints : undefined;
-      if (!Array.isArray(points) || !points.every(isPickupPoint)) throw new Error('Сервер вернул неверный список пунктов выдачи.');
-      if (points.length === 0) throw new Error('Пункты выдачи пока не добавлены.');
+      if (!Array.isArray(points) || !points.every(isPickupPoint)) throw new Error('Сервер вернул неверный список пунктов выдачи');
+      if (points.length === 0) throw new Error('Пункты выдачи пока не добавлены');
       if (!page.isConnected) return;
 
       const map = showPickupMap(pickupMap, tileError, points, async (point) => {
@@ -156,7 +156,7 @@ export function renderCheckoutPage(app: HTMLElement, onEmptyCart: () => void = (
         } catch (error) {
           pickupStatus.textContent = error instanceof ProductsUnavailableError
             ? 'Пункт выдачи не выбран'
-            : error instanceof Error ? error.message : 'Не удалось проверить выбранный пункт выдачи.';
+            : error instanceof Error ? error.message : 'Не удалось проверить выбранный пункт выдачи';
           return false;
         }
       });
@@ -168,10 +168,10 @@ export function renderCheckoutPage(app: HTMLElement, onEmptyCart: () => void = (
         }
       });
       observer.observe(app, { childList: true });
-      pickupStatus.textContent = 'Выберите пункт выдачи на карте.';
+      pickupStatus.textContent = 'Выберите пункт выдачи на карте';
       pickupButton.hidden = true;
     } catch (error) {
-      pickupStatus.textContent = error instanceof Error ? error.message : 'Не удалось показать пункты выдачи.';
+      pickupStatus.textContent = error instanceof Error ? error.message : 'Не удалось показать пункты выдачи';
       pickupMap.hidden = true;
     } finally {
       pickupButton.disabled = false;
@@ -193,7 +193,7 @@ export function renderCheckoutPage(app: HTMLElement, onEmptyCart: () => void = (
       availabilityConfirmed = false;
       await checkPreview(selectedPickupPoint);
       if (!settings.checkoutEnabled || cart.getMinOrderRemaining() > 0) {
-        throw new Error('Условия оформления изменились. Проверьте настройки заказа.');
+        throw new Error('Условия оформления изменились. Проверьте настройки заказа');
       }
       const response = await authorizedFetch('/orders/', {
         method: 'POST',
@@ -202,18 +202,18 @@ export function renderCheckoutPage(app: HTMLElement, onEmptyCart: () => void = (
       });
       const result: unknown = await response.json().catch(() => ({}));
       if (!response.ok || typeof result !== 'object' || result === null || !('orderId' in result) || !Number.isInteger(result.orderId)) {
-        throw new Error('Заказ не оформлен.');
+        throw new Error('Заказ не оформлен');
       }
 
       orderCompleted = true;
-      orderStatus.textContent = `Заказ №${result.orderId} оформлен.`;
+      orderStatus.textContent = `Заказ №${result.orderId} оформлен`;
       requireElement(page, '.checkout-page__orders-link').hidden = false;
       submitButton.textContent = 'Заказ оформлен';
       pickupButton.disabled = true;
       requireElement(page, '#checkout-basket-title').textContent = 'Товары в заказе';
       await cart.reloadCart();
     } catch (error) {
-      orderStatus.textContent = error instanceof Error ? error.message : 'Не удалось оформить заказ. Попробуйте ещё раз.';
+      orderStatus.textContent = error instanceof Error ? error.message : 'Не удалось оформить заказ. Попробуйте ещё раз';
     } finally {
       isSubmitting = false;
       pickupMap.inert = orderCompleted;

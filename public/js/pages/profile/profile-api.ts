@@ -54,7 +54,7 @@ export async function updateProfile(userId: string, fields: ProfileFields, avata
   if (typeof result !== 'object' || result === null ||
     !(['name', 'surname', 'patronymic', 'telephone', 'email', 'birthDate', 'description', 'avatarUrl'] as const)
       .every((key) => typeof Reflect.get(result, key) === 'string')) {
-    throw new Error('Сервер вернул профиль в неожиданном формате.');
+    throw new Error('Сервер вернул профиль в неожиданном формате');
   }
   return result as ProfileResponse;
 }

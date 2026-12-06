@@ -34,7 +34,7 @@ export function getMissingPasswordRequirements(password: string): string {
   if (!/[a-z]/.test(password)) missing.push('\u0445\u043e\u0442\u044f \u0431\u044b \u043e\u0434\u043d\u0443 \u0441\u0442\u0440\u043e\u0447\u043d\u0443\u044e \u043b\u0430\u0442\u0438\u043d\u0441\u043a\u0443\u044e \u0431\u0443\u043a\u0432\u0443');
   if (!/[0-9]/.test(password)) missing.push('\u0445\u043e\u0442\u044f \u0431\u044b \u043e\u0434\u043d\u0443 \u0446\u0438\u0444\u0440\u0443');
   if (!/[^A-Za-z0-9]/.test(password)) missing.push('\u0445\u043e\u0442\u044f \u0431\u044b \u043e\u0434\u0438\u043d \u0441\u043f\u0435\u0446\u0438\u0430\u043b\u044c\u043d\u044b\u0439 \u0441\u0438\u043c\u0432\u043e\u043b');
-  return missing.length ? `\u041f\u0430\u0440\u043e\u043b\u044c \u0434\u043e\u043b\u0436\u0435\u043d:\n- ${missing.join(';\n- ')}.` : '';
+  return missing.length ? `\u041f\u0430\u0440\u043e\u043b\u044c \u0434\u043e\u043b\u0436\u0435\u043d:\n- ${missing.join(';\n- ')}` : '';
 }
 
 /**
@@ -47,12 +47,12 @@ export function validateLogin(values: LoginFormValues): LoginErrors {
   const emailError = getEmailError(values.email);
 
   if (!values.email.trim()) {
-    errors.email = '\u0412\u0432\u0435\u0434\u0438\u0442\u0435 \u043f\u043e\u0447\u0442\u0443.';
+    errors.email = '\u0412\u0432\u0435\u0434\u0438\u0442\u0435 \u043f\u043e\u0447\u0442\u0443';
   } else if (emailError) {
     errors.email = emailError;
   }
   if (!values.password) {
-    errors.password = '\u0412\u0432\u0435\u0434\u0438\u0442\u0435 \u043f\u0430\u0440\u043e\u043b\u044c.';
+    errors.password = '\u0412\u0432\u0435\u0434\u0438\u0442\u0435 \u043f\u0430\u0440\u043e\u043b\u044c';
   }
 
   return errors;

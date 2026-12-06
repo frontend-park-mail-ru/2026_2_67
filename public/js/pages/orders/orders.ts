@@ -153,19 +153,19 @@ export async function renderOrdersPage(app: HTMLElement): Promise<void> {
   const sentinel = app.querySelector('.orders-page__sentinel');
   if (!(list instanceof HTMLElement) || !(filters instanceof HTMLFormElement)
     || !(loading instanceof HTMLElement) || !(more instanceof HTMLButtonElement) || !(sentinel instanceof HTMLElement)) {
-    throw new Error('Не найдены элементы страницы заказов.');
+    throw new Error('Не найдены элементы страницы заказов');
   }
 
   const status = filters.elements.namedItem('status');
   const sortBy = filters.elements.namedItem('sortBy');
   if (!(status instanceof HTMLInputElement) || !(sortBy instanceof HTMLInputElement)) {
-    throw new Error('Не найдены фильтры заказов.');
+    throw new Error('Не найдены фильтры заказов');
   }
   const statusFilter = filters.querySelector('.orders-page__status-filter');
   const statusToggle = filters.querySelector('.orders-page__status-toggle');
   const statusValue = filters.querySelector('#orders-status-value');
   if (!(statusFilter instanceof HTMLDetailsElement) || !(statusToggle instanceof HTMLElement) || !(statusValue instanceof HTMLElement)) {
-    throw new Error('Не найден выбор статуса заказа.');
+    throw new Error('Не найден выбор статуса заказа');
   }
   const statusOptions = statusFilter.querySelectorAll<HTMLButtonElement>('button[data-status]');
   statusOptions.forEach((option) => option.addEventListener('click', () => {
@@ -194,7 +194,7 @@ export async function renderOrdersPage(app: HTMLElement): Promise<void> {
   const sortToggle = filters.querySelector('.orders-page__sort-toggle');
   const sortValue = filters.querySelector('#orders-sort-value');
   if (!(sortFilter instanceof HTMLDetailsElement) || !(sortToggle instanceof HTMLElement) || !(sortValue instanceof HTMLElement)) {
-    throw new Error('Не найдена сортировка заказов.');
+    throw new Error('Не найдена сортировка заказов');
   }
   const sortOptions = sortFilter.querySelectorAll<HTMLButtonElement>('button[data-sort-by]');
   sortOptions.forEach((option) => option.addEventListener('click', () => {
@@ -256,16 +256,16 @@ export async function renderOrdersPage(app: HTMLElement): Promise<void> {
       if (!response.ok) throw new Error(`Не удалось загрузить заказы: ${response.status}`);
       const result: unknown = await response.json();
       const orders: unknown = isRecord(result) ? result.orders : undefined;
-      if (!Array.isArray(orders)) throw new Error('Сервер вернул неверный список заказов: поле orders не является массивом.');
+      if (!Array.isArray(orders)) throw new Error('Сервер вернул неверный список заказов: поле orders не является массивом');
       if (!orders.every(isOrder)) {
         const invalidIndex = orders.findIndex((order: unknown) => !isOrder(order));
         const fields = invalidOrderFields(orders[invalidIndex]);
         console.error('Неверный формат заказа:', fields.map((field) => `orders[${invalidIndex}].${field}`).join(', '));
-        throw new Error(`Сервер вернул неверный формат заказа. Проверьте поля: ${fields.join(', ')}.`);
+        throw new Error(`Сервер вернул неверный формат заказа. Проверьте поля: ${fields.join(', ')}`);
       }
-      if (!isRecord(result) || typeof result.nextCursor !== 'string') throw new Error('Сервер вернул неверный курсор заказов.');
+      if (!isRecord(result) || typeof result.nextCursor !== 'string') throw new Error('Сервер вернул неверный курсор заказов');
       if (result.nextCursor && (result.nextCursor === requestCursor || seenCursors.has(result.nextCursor))) {
-        throw new Error('Сервер вернул повторяющийся курсор заказов.');
+        throw new Error('Сервер вернул повторяющийся курсор заказов');
       }
 
       if (!list.isConnected || requestGeneration !== generation) return;
@@ -286,7 +286,7 @@ export async function renderOrdersPage(app: HTMLElement): Promise<void> {
       if (!list.isConnected || requestGeneration !== generation || requestController.signal.aborted) return;
       failed = true;
       loading.className = 'orders-page__loading orders-page__error';
-      loading.textContent = error instanceof Error ? error.message : 'Не удалось загрузить заказы.';
+      loading.textContent = error instanceof Error ? error.message : 'Не удалось загрузить заказы';
       more.textContent = 'Попробовать снова';
       more.hidden = false;
     } finally {

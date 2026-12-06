@@ -25,7 +25,7 @@ async function loadCategories(query = ''): Promise<Category[]> {
 
   const result = await response.json() as { categories?: Category[] };
   if (!Array.isArray(result.categories) || !result.categories.every((item) =>
-    item && typeof item.category === 'string')) throw new Error('Сервер не вернул список категорий.');
+    item && typeof item.category === 'string')) throw new Error('Сервер не вернул список категорий');
   return result.categories;
 }
 
@@ -40,6 +40,6 @@ export async function renderCategories(app: HTMLElement): Promise<void> {
 
     menu.innerHTML = categoryButtonsTemplate({ categories: all });
   } catch {
-    if (menu.isConnected) menu.textContent = 'Не удалось загрузить категории.';
+    if (menu.isConnected) menu.textContent = 'Не удалось загрузить категории';
   }
 }
