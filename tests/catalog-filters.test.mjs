@@ -12,6 +12,7 @@ const { productUrl } = await import('../public/js/shared/product-url.ts');
 Handlebars.registerHelper('productUrl', productUrl);
 const { loadTemplates } = await import('../public/js/templates/templates.ts');
 const { renderCatalogPage } = await import('../public/js/pages/catalog/catalog.ts');
+const { renderCategories } = await import('../public/js/components/categories/categories.ts');
 const app = document.querySelector('#app');
 const requests = [];
 const product = { id: 1, name: 'Book', pictureUrls: ['/book.png'], price: 1000, discount: 20,
@@ -91,6 +92,24 @@ test('catalog filters send rubles, retain selections when collapsed, and reset',
   assert.equal(app.querySelector('[data-price-max-range]').max, '1980');
   assert.equal(last.checked, false);
 });
+
+for (const filter of ['category', 'seller']) {
+  test(`header categories remain populated after clearing ${filter}`, async () => {
+    window.history.replaceState({}, '', filter === 'category' ? '/?category=Books' : '/?seller=Seller+9');
+    renderCatalogPage(app);
+    await renderCategories(app);
+    await tick();
+    const header = app.querySelector('.site-header');
+    assert.ok(header.querySelector('.site-header__categories [data-category]'));
+    const form = app.querySelector('[data-catalog-filters]');
+    form.querySelector(`input[name="${filter}"]:checked`).checked = false;
+    form.dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true }));
+    await tick();
+    assert.notEqual(app.querySelector('.site-header'), header);
+    assert.equal(new URL(window.location.href).searchParams.has(filter), false);
+    assert.ok(app.querySelector('.site-header__categories [data-category]'));
+  });
+}
 
 test('invalid prices stay in the form and never reach the API', async () => {
   renderCatalogPage(app);

@@ -98,7 +98,7 @@ function renderCurrentRoute(): void {
     document.title = `VibeMarket — ${title}`;
     renderPage();
     applyTheme(document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light');
-    void renderCategories(app);
+    if (window.location.pathname !== '/') void renderCategories(app);
     return;
   }
 
@@ -106,7 +106,6 @@ function renderCurrentRoute(): void {
   document.title = 'VibeMarket — Каталог товаров';
   routes['/']();
   applyTheme(document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light');
-  void renderCategories(app);
 }
 
 /**

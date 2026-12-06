@@ -9,6 +9,7 @@ import type { ApiProduct, ProductCard } from '../../data/map-api-product.js';
 import { initCart } from '../../components/cart/cart.js';
 import { updateCartMarkup } from '../../components/cart/cart-dom.js';
 import { initCatalogFilters } from '../../components/catalog-filters/catalog-filters.js';
+import { renderCategories } from '../../components/categories/categories.js';
 import {
   authorizedFetch,
   getCurrentUser,
@@ -118,6 +119,7 @@ export function renderCatalogPage(app: HTMLElement, sortBy = 'new'): void {
   const heading = category || (seller ? `Товары продавца: ${seller}` : 'Каталог товаров');
   const showWinterBanner = !advancedCatalog;
   app.innerHTML = catalogTemplate({ productsHtml: '', user: getCurrentUser(), isCatalog: true, advancedCatalog, heading, showWinterBanner });
+  void renderCategories(app);
   const page = requireHTMLElement(app, '.catalog-page');
   const sort = page.querySelector<HTMLDetailsElement>('.catalog-page__sort');
   if (sort) {
