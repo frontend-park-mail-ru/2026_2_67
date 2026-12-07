@@ -170,7 +170,8 @@ export function renderCatalogPage(app: HTMLElement, sortBy = 'new'): void {
   let appliedFilters = new URLSearchParams();
   for (const key of advancedCatalog ? ['priceMin', 'priceMax'] : []) {
     const value = searchParams.get(key);
-    if (value && /^\d+$/.test(value) && Number.isSafeInteger(Number(value))) appliedFilters.set(key, value);
+    if (value && /^\d+(?:\.\d+)?(?:e[+-]?\d+)?$/i.test(value)
+      && Number.isFinite(Number(value)) && Number.isInteger(Number(value))) appliedFilters.set(key, value);
   }
   if (appliedFilters.has('priceMin') && appliedFilters.has('priceMax')
     && Number(appliedFilters.get('priceMin')) > Number(appliedFilters.get('priceMax'))) {
@@ -245,6 +246,7 @@ export function renderCatalogPage(app: HTMLElement, sortBy = 'new'): void {
   let requestController: AbortController | undefined;
   let isLoading = false;
   let failed = false;
+  let searchHasProducts: boolean | undefined;
   const countWords: Record<string, string> = { one: 'товар', few: 'товара', many: 'товаров', other: 'товаров' };
   const plurals = new Intl.PluralRules('ru-RU');
   function updateProductCount(): void {
@@ -330,7 +332,17 @@ export function renderCatalogPage(app: HTMLElement, sortBy = 'new'): void {
     }
 
     if (products.length === 0) {
-      grid.textContent = query ? 'По вашему запросу ничего не найдено' : category ? 'В этой категории пока нет товаров' : 'Товары пока не добавлены';
+      const message = document.createElement('p');
+      message.className = 'catalog-page__message';
+      message.setAttribute('role', 'status');
+      if (query && searchHasProducts === false) {
+        message.textContent = 'Ничего не нашлось — попробуйте изменить поисковый запрос';
+      } else if (advancedCatalog) {
+        message.textContent = 'Ничего не найдено — попробуйте изменить фильтры';
+      } else {
+        message.textContent = 'Товары пока не добавлены';
+      }
+      grid.replaceChildren(message);
       return;
     }
 
@@ -338,6 +350,33 @@ export function renderCatalogPage(app: HTMLElement, sortBy = 'new'): void {
       ...product, availableCount: cart.getCheckedAvailableCount(product.id) ?? product.availableCount,
     })), cart.getProductQuantity, cart.isIncreaseDisabled, getStockWarning, cart.canUseCart());
 
+  }
+
+  async function updateEmptySearch(signal: AbortSignal): Promise<void> {
+    if (!query || products === null) return;
+    if (products.length) {
+      searchHasProducts = true;
+    } else if (!appliedFilters.size) {
+      searchHasProducts = false;
+    } else {
+        try {
+          const params = new URLSearchParams({ query, limit: '1' });
+          const response = await authorizedFetch(`/products?${params}`, { signal });
+          if (!response.ok) return;
+          const data: unknown = await response.json();
+          if (signal.aborted || !page.isConnected) return;
+          if (typeof data !== 'object' || data === null || !('products' in data) || !Array.isArray(data.products)) return;
+          searchHasProducts = data.products.length > 0;
+        } catch { return; }
+    }
+    if (signal.aborted || !page.isConnected) return;
+    const emptySearch = searchHasProducts === false;
+    const filters = page.querySelector<HTMLElement>('.catalog-page__filters');
+    if (filters) filters.hidden = emptySearch;
+    page.querySelector('.catalog-page__layout')?.classList.toggle('catalog-page__layout--category', !emptySearch && advancedCatalog);
+    const sort = page.querySelector<HTMLElement>('.catalog-page__sort');
+    if (sort) sort.hidden = emptySearch;
+    if (!products.length) showProducts();
   }
 
   function acceptProducts(loadedProducts: ProductCard[], cursor: string, minPrice: number | null, maxPrice: number | null): void {
@@ -389,6 +428,10 @@ export function renderCatalogPage(app: HTMLElement, sortBy = 'new'): void {
     const loaded = await loadProducts(page, category, seller, query, sortBy, appliedFilters, nextCursor, signal,
       append ? appendProducts : acceptProducts);
     if (signal.aborted || !page.isConnected) { if (!page.isConnected) observer?.disconnect(); return; }
+    if (loaded && !append) {
+      await updateEmptySearch(signal);
+      if (signal.aborted || !page.isConnected) return;
+    }
     if (!loaded && !append) {
       if (hadProducts) {
         if (countLabel) countLabel.textContent = 'Не удалось обновить товары';

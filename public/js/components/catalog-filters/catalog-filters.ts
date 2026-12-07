@@ -5,16 +5,13 @@ export function initCatalogFilters(page: HTMLElement, seller: string | null, que
   const form = page.querySelector<HTMLFormElement>('[data-catalog-filters]');
   const min = form?.elements.namedItem('priceMin');
   const max = form?.elements.namedItem('priceMax');
-  const minRange = form?.querySelector<HTMLInputElement>('[data-price-min-range]');
-  const maxRange = form?.querySelector<HTMLInputElement>('[data-price-max-range]');
-  const track = form?.querySelector<HTMLElement>('.catalog-page__price-sliders');
   const error = form?.querySelector<HTMLElement>('[data-price-error]');
   const sellers = form?.querySelector<HTMLElement>('[data-sellers]');
   const toggle = form?.querySelector<HTMLButtonElement>('[data-seller-toggle]');
   const categoryList = form?.querySelector<HTMLElement>('[data-filter-categories]');
   const categoryToggle = form?.querySelector<HTMLButtonElement>('[data-category-toggle]');
   if (!form || !(min instanceof HTMLInputElement) || !(max instanceof HTMLInputElement)
-    || !minRange || !maxRange || !track || !error || !sellers || !toggle || !categoryList || !categoryToggle) throw new Error('Не найдены фильтры каталога');
+    || !error || !sellers || !toggle || !categoryList || !categoryToggle) throw new Error('Не найдены фильтры каталога');
 
   const visibleCount = 6;
   function addOption(list: HTMLElement, name: string, value: string, checked: boolean): void {
@@ -63,21 +60,14 @@ export function initCatalogFilters(page: HTMLElement, seller: string | null, que
 
   const ratingMin = form.querySelector<HTMLInputElement>('[name="ratingMin"]');
   const ratingMax = form.querySelector<HTMLInputElement>('[name="ratingMax"]');
-  const ratingMinRange = form.querySelector<HTMLInputElement>('[data-rating-min-range]');
-  const ratingMaxRange = form.querySelector<HTMLInputElement>('[data-rating-max-range]');
-  const ratingTrack = form.querySelector<HTMLElement>('[data-rating-track]');
   const ratingError = form.querySelector<HTMLElement>('[data-rating-error]');
-  if (!ratingMin || !ratingMax || !ratingMinRange || !ratingMaxRange || !ratingTrack || !ratingError) {
+  if (!ratingMin || !ratingMax || !ratingError) {
     throw new Error('Не найдены фильтры рейтинга');
   }
   ratingMin.value = initial.get('ratingMin') ?? '';
   ratingMax.value = initial.get('ratingMax') ?? '';
 
   const updateRating = (): boolean => {
-    ratingMinRange.value = ratingMin.value || '0';
-    ratingMaxRange.value = ratingMax.value || '5';
-    ratingTrack.style.setProperty('--start', Number(ratingMinRange.value) / 5 * 100 + '%');
-    ratingTrack.style.setProperty('--end', Number(ratingMaxRange.value) / 5 * 100 + '%');
     const invalid = !ratingMin.validity.valid || !ratingMax.validity.valid
       || Number(ratingMin.value || 0) > Number(ratingMax.value || 5);
     ratingError.textContent = invalid ? 'Укажите рейтинг от 0 до 5. Значение «От» должно быть не больше «До»' : '';
@@ -85,12 +75,8 @@ export function initCatalogFilters(page: HTMLElement, seller: string | null, que
     return !invalid;
   };
 
-  for (const [field, range] of [[ratingMin, ratingMinRange], [ratingMax, ratingMaxRange]]) {
+  for (const field of [ratingMin, ratingMax]) {
     field.addEventListener('input', updateRating);
-    range.addEventListener('input', () => {
-      field.value = range.value;
-      updateRating();
-    });
   }
   updateRating();
 
@@ -101,43 +87,21 @@ export function initCatalogFilters(page: HTMLElement, seller: string | null, que
   }
   else showOptionsMessage(categoryList, 'Загрузка категорий…');
 
-  let scaleMin = 0;
-  let scaleMax = 0;
   min.value = initial.get('priceMin') ?? '';
   max.value = initial.get('priceMax') ?? '';
-  const updateTrack = () => {
-    const span = scaleMax - scaleMin || 1;
-    track.style.setProperty('--start', `${(Number(minRange.value) - scaleMin) / span * 100}%`);
-    track.style.setProperty('--end', `${(Number(maxRange.value) - scaleMin) / span * 100}%`);
-  };
   const validate = (): boolean => {
     const fields = [min, max];
     let message = '';
     if (fields.some((field) => field.validity.badInput || (field.value && !Number.isFinite(Number(field.value))))) message = 'Введите корректную цену';
     else if (fields.some((field) => field.value && Number(field.value) < 0)) message = 'Цена не может быть отрицательной';
-    else if (fields.some((field) => field.value && Number(field.value) > Number.MAX_SAFE_INTEGER / 100)) message = 'Цена слишком велика';
     else if (fields.some((field) => field.value && !Number.isInteger(Number(field.value)))) message = 'Укажите цену в целых рублях';
     else if (min.value && max.value && Number(min.value) > Number(max.value)) message = 'Цена «От» не может превышать цену «До»';
     error.textContent = message;
     error.hidden = !message;
     return !message;
   };
-  const syncRange = (field: HTMLInputElement, range: HTMLInputElement) => {
-    if (!field.value || field.validity.badInput) range.value = String(field === min ? scaleMin : scaleMax);
-    else range.value = String(Math.min(scaleMax, Math.max(scaleMin, Math.round(Number(field.value)))));
-    if (Number(minRange.value) > Number(maxRange.value)) range.value = field === min ? maxRange.value : minRange.value;
-    updateTrack();
-    validate();
-  };
-  for (const [field, range] of [[min, minRange], [max, maxRange]] as const) {
-    field.addEventListener('input', () => syncRange(field, range));
-    range.addEventListener('input', () => {
-      if (range === minRange && Number(range.value) > Number(maxRange.value)) range.value = maxRange.value;
-      if (range === maxRange && Number(range.value) < Number(minRange.value)) range.value = minRange.value;
-      field.value = range.value;
-      updateTrack();
-      validate();
-    });
+  for (const field of [min, max]) {
+    field.addEventListener('input', validate);
   }
   const readFilters = (): URLSearchParams => {
     const filters = new URLSearchParams();
@@ -284,7 +248,7 @@ export function initCatalogFilters(page: HTMLElement, seller: string | null, que
       form.querySelectorAll<HTMLInputElement>('input[name=category], input[name=seller]').forEach((input) => {
         input.checked = input.name === 'category' ? selectedCategories.includes(input.value) : input.value === seller;
       });
-      updateRating(); syncRange(min, minRange); syncRange(max, maxRange);
+      updateRating(); validate();
       applyFilters();
     });
   });
@@ -300,13 +264,7 @@ export function initCatalogFilters(page: HTMLElement, seller: string | null, que
 
   return (minPrice: number, maxPrice: number) => {
     if (!Number.isFinite(minPrice) || !Number.isFinite(maxPrice) || minPrice < 0 || maxPrice < minPrice) return;
-    scaleMin = Math.floor(minPrice);
-    scaleMax = Math.ceil(maxPrice);
-    min.placeholder = String(scaleMin);
-    max.placeholder = String(scaleMax);
-    minRange.min = maxRange.min = String(scaleMin);
-    minRange.max = maxRange.max = String(scaleMax);
-    syncRange(min, minRange);
-    syncRange(max, maxRange);
+    min.placeholder = String(Math.floor(minPrice));
+    max.placeholder = String(Math.ceil(maxPrice));
   };
 }

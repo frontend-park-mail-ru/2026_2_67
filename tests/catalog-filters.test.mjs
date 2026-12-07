@@ -49,8 +49,7 @@ test('catalog filters send rubles, retain selections when collapsed, and reset',
   renderCatalogPage(app);
   await tick();
   const form = app.querySelector('[data-catalog-filters]');
-  assert.equal(app.querySelector('[data-price-min-range]').min, '100');
-  assert.equal(app.querySelector('[data-price-max-range]').max, '1980');
+  assert.equal(app.querySelector('[name="priceMax"]').placeholder, '1980');
   assert.equal(form.elements.namedItem('priceMin').placeholder, '100');
   assert.equal(form.elements.namedItem('priceMax').placeholder, '1980');
   assert.equal(form.elements.namedItem('ratingMin').placeholder, '0');
@@ -64,9 +63,6 @@ test('catalog filters send rubles, retain selections when collapsed, and reset',
   assert.equal(last.checked, true);
   form.elements.namedItem('priceMin').value = '120';
   form.elements.namedItem('priceMin').dispatchEvent(new dom.window.Event('input', { bubbles: true }));
-  assert.equal(app.querySelector('[data-price-min-range]').value, '120');
-  app.querySelector('[data-price-min-range]').value = '120';
-  app.querySelector('[data-price-min-range]').dispatchEvent(new dom.window.Event('input', { bubbles: true }));
   assert.equal(form.elements.namedItem('priceMin').value, '120');
   form.elements.namedItem('priceMin').value = '120';
   form.elements.namedItem('priceMax').value = '900';
@@ -82,7 +78,7 @@ test('catalog filters send rubles, retain selections when collapsed, and reset',
   assert.equal(filtered.searchParams.get('priceMin'), '120');
   assert.equal(filtered.searchParams.get('priceMax'), '900');
   assert.equal(filtered.searchParams.get('seller'), 'Seller 9');
-  assert.equal(app.querySelector('[data-price-max-range]').max, '1980');
+  assert.equal(app.querySelector('[name="priceMax"]').placeholder, '1980');
   assert.match(app.querySelector('[data-product-count]').textContent, /Показано 1 товар/);
   assert.match(window.location.search, /priceMin=120/);
   assert.ok(app.querySelector('.catalog-page__sort'));
@@ -93,7 +89,7 @@ test('catalog filters send rubles, retain selections when collapsed, and reset',
   assert.equal(new URL(requests.at(-1), 'http://localhost').searchParams.has('priceMin'), false);
   assert.equal(new URL(window.location.href).searchParams.get('category'), 'Books');
   assert.equal(new URL(window.location.href).searchParams.has('priceMin'), false);
-  assert.equal(app.querySelector('[data-price-max-range]').max, '1980');
+  assert.equal(app.querySelector('[name="priceMax"]').placeholder, '1980');
   assert.equal(last.checked, false);
 });
 
@@ -128,18 +124,17 @@ test('invalid prices stay in the form and never reach the API', async () => {
   assert.match(app.querySelector('[data-price-error]').textContent, /не может превышать/);
   assert.equal(requests.length, before);
   assert.equal(form.elements.namedItem('priceMin').value, '18930');
-  assert.ok(Number(app.querySelector('[data-price-min-range]').value) <= Number(app.querySelector('[data-price-max-range]').value));
 });
 
 test('category change recalculates the unfiltered price scale', async () => {
   renderCatalogPage(app);
   await tick();
-  assert.equal(app.querySelector('[data-price-max-range]').max, '1980');
+  assert.equal(app.querySelector('[name="priceMax"]').placeholder, '1980');
   productMax = 279999;
   window.history.replaceState({}, '', '/?category=Furniture');
   renderCatalogPage(app);
   await tick();
-  assert.equal(app.querySelector('[data-price-max-range]').max, '279999');
+  assert.equal(app.querySelector('[name="priceMax"]').placeholder, '279999');
 });
 
 test('search without category keeps filters, sorting, query and unfiltered bounds', async () => {
@@ -151,8 +146,8 @@ test('search without category keeps filters, sorting, query and unfiltered bound
   assert.ok(form);
   assert.ok(app.querySelector('.catalog-page__layout--category'));
   assert.equal(form.elements.namedItem('priceMin').value, '20');
-  assert.equal(app.querySelector('[data-price-max-range]').max, '1980');
-  assert.equal(form.querySelectorAll('input[type="range"]').length, 4);
+  assert.equal(app.querySelector('[name="priceMax"]').placeholder, '1980');
+  assert.equal(form.querySelectorAll('input[type="range"]').length, 0);
   assert.equal(form.querySelector('input[value="Seller 9"]').checked, true);
   const paths = requests.map((path) => new URL(path, 'http://localhost'));
   for (const url of paths) {
@@ -449,18 +444,133 @@ test('price bounds remain visible after live category and seller changes', async
   form.querySelector('[data-sellers] input[value="Seller 2"]').click();
   await tick();
   assert.equal(maximum.placeholder, '999');
-  assert.equal(app.querySelector('[data-price-max-range]').max, '999');
+  assert.equal(app.querySelector('[name="priceMax"]').placeholder, '999');
   assert.equal(minimum.value, '150');
   assert.equal(form.elements.namedItem('ratingMin').placeholder, '0');
   assert.equal(form.elements.namedItem('ratingMax').placeholder, '5');
 });
 
-test('price slider uses backend maximum above 300000', async () => {
+test('one product does not lock price or rating controls', async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url, options) => {
+    const path = String(url);
+    if (!path.startsWith('/api/v1/products')) return originalFetch(url, options);
+    requests.push(path);
+    const params = new URL(path, 'http://localhost').searchParams;
+    const found = Number(params.get('priceMax') ?? 1500) >= 1500
+      && Number(params.get('ratingMax') ?? 5) >= 5;
+    return Response.json({ products: found ? [{ ...product, priceResult: 1500 }] : [],
+      priceResultMin: found ? 1500 : 0, priceResultMax: found ? 1500 : 0, nextCursor: '' });
+  };
+  try {
+    renderCatalogPage(app);
+    await tick();
+    const form = app.querySelector('[data-catalog-filters]');
+    const maximum = form.elements.namedItem('priceMax');
+    assert.equal(form.querySelectorAll('input[type="range"]').length, 0);
+    assert.equal(maximum.placeholder, '1500');
+    assert.equal(maximum.disabled, false);
+    assert.equal(maximum.readOnly, false);
+    maximum.value = '500';
+    maximum.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+    form.dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true }));
+    await tick();
+    assert.equal(maximum.value, '500');
+    assert.equal(form.closest('aside').hidden, false);
+    assert.match(app.querySelector('.catalog-page__grid').textContent, /попробуйте изменить фильтры/);
+    maximum.value = '1500';
+    const ratingRange = form.elements.namedItem('ratingMax');
+    ratingRange.value = '1';
+    ratingRange.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+    form.dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true }));
+    await tick();
+    assert.equal(form.elements.namedItem('ratingMax').value, '1');
+    assert.equal(form.elements.namedItem('ratingMax').disabled, false);
+    assert.equal(form.closest('aside').hidden, false);
+    assert.match(app.querySelector('.catalog-page__grid').textContent, /попробуйте изменить фильтры/);
+  } finally {
+    app.replaceChildren();
+    globalThis.fetch = originalFetch;
+  }
+});
+
+for (const initialFilters of ['', '&category=Books&priceMax=100']) {
+  test(`empty search hides filters with initial filters ${initialFilters}`, async () => {
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = async (url, options) => {
+      if (String(url).startsWith('/api/v1/products')) {
+        return Response.json({ products: [], priceResultMin: 0, priceResultMax: 0, nextCursor: '' });
+      }
+      return originalFetch(url, options);
+    };
+    try {
+      window.history.replaceState({}, '', '/?query=missing' + initialFilters);
+      renderCatalogPage(app);
+      await tick();
+      assert.equal(app.querySelector('.catalog-page__filters').hidden, true);
+      assert.equal(app.querySelector('.catalog-page__sort').hidden, true);
+      assert.equal(app.querySelector('.catalog-page__layout').classList.contains('catalog-page__layout--category'), false);
+      assert.match(app.querySelector('.catalog-page__grid').textContent, /попробуйте изменить поисковый запрос/);
+    } finally {
+      app.replaceChildren();
+      globalThis.fetch = originalFetch;
+    }
+  });
+}
+
+test('empty filtered search keeps filters when the query alone has products', async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url, options) => {
+    const path = String(url);
+    if (path.startsWith('/api/v1/products')) {
+      const params = new URL(path, 'http://localhost').searchParams;
+      return Response.json({ products: params.has('priceMax') ? [] : [product],
+        priceResultMin: 100, priceResultMax: 1980, nextCursor: '' });
+    }
+    return originalFetch(url, options);
+  };
+  try {
+    window.history.replaceState({}, '', '/?query=water&priceMax=50');
+    renderCatalogPage(app);
+    await tick();
+    assert.equal(app.querySelector('.catalog-page__filters').hidden, false);
+    assert.match(app.querySelector('.catalog-page__grid').textContent, /попробуйте изменить фильтры/);
+    const form = app.querySelector('[data-catalog-filters]');
+    form.elements.namedItem('priceMax').value = '';
+    form.dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true }));
+    await tick();
+    assert.equal(app.querySelectorAll('[data-product-card]').length, 1);
+    assert.equal(app.querySelector('.catalog-page__filters').hidden, false);
+  } finally {
+    app.replaceChildren();
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('large prices above the old cap are sent and restored from URL', async () => {
+  const price = '1000000000000000000000';
+  renderCatalogPage(app);
+  await tick();
+  const form = app.querySelector('[data-catalog-filters]');
+  const maximum = form.elements.namedItem('priceMax');
+  assert.equal(maximum.hasAttribute('max'), false);
+  maximum.value = price;
+  form.dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true }));
+  await tick();
+  assert.equal(app.querySelector('[data-price-error]').hidden, true);
+  assert.equal(new URL(window.location.href).searchParams.get('priceMax'), price);
+  assert.ok(requests.some((path) => path.startsWith('/api/v1/products')
+    && new URL(path, 'http://localhost').searchParams.get('priceMax') === price));
+  renderCatalogPage(app);
+  await tick();
+  assert.equal(app.querySelector('[name="priceMax"]').value, price);
+});
+
+test('price hints use backend maximum above 300000', async () => {
   productMax = 720000;
   renderCatalogPage(app);
   await tick();
-  assert.equal(app.querySelector('[data-price-min-range]').min, '100');
-  assert.equal(app.querySelector('[data-price-max-range]').max, '720000');
+  assert.equal(app.querySelector('[name="priceMax"]').placeholder, '720000');
 });
 
 test('discount card uses backend prices and plain card has no sale markup', async () => {
