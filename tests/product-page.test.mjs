@@ -10,6 +10,10 @@ for (const key of ['window', 'document', 'HTMLElement', 'HTMLButtonElement', 'HT
   globalThis[key] = dom.window[key];
 }
 globalThis.Handlebars = Handlebars;
+let reducedMotion = false;
+const animations = [];
+window.matchMedia = () => ({ matches: reducedMotion });
+HTMLElement.prototype.animate = function (frames, duration) { animations.push({ element: this, frames, duration }); };
 const token = `x.${Buffer.from(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 3600, UserID: 42 })).toString('base64url')}.x`;
 
 let basket = [];
@@ -132,6 +136,22 @@ test('product detail shows backend discount and keeps plain price without sale m
   } finally {
     detailProduct = null;
   }
+});
+
+test('gallery animates photo changes unless reduced motion is requested', async () => {
+  await renderProductPage(app, 9, () => {});
+  animations.length = 0;
+  document.querySelector('[data-detail-next]').click();
+  assert.equal(animations.length, 1);
+  assert.equal(animations[0].element, document.querySelector('[data-detail-image]'));
+  assert.equal(animations[0].duration, 180);
+  assert.deepEqual(animations[0].frames, [{ opacity: 0.4 }, { opacity: 1 }]);
+  reducedMotion = true;
+  try {
+    document.querySelector('[data-detail-prev]').click();
+    assert.equal(animations.length, 1);
+    assert.equal(document.querySelector('[data-detail-image]').getAttribute('src'), '/one.jpg');
+  } finally { reducedMotion = false; }
 });
 
 test('price stays at the backend unit price when quantity changes', async () => {

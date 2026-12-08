@@ -114,7 +114,6 @@ export function renderCatalogPage(app: HTMLElement, sortBy = 'new'): void {
   let category = selectedCategories.length === 1 ? selectedCategories[0] : null;
   let seller = searchParams.get('seller')?.trim() || null;
   const query = searchParams.get('query')?.trim() ?? '';
-  const selectedSeller = !query && !selectedCategories.length ? seller : null;
   const advancedCatalog = Boolean(selectedCategories.length || query || seller);
   const heading = category || (seller ? `Товары продавца: ${seller}` : 'Каталог товаров');
   const showWinterBanner = !advancedCatalog;
@@ -202,7 +201,7 @@ export function renderCatalogPage(app: HTMLElement, sortBy = 'new'): void {
   }
   let priceRangeController: AbortController | undefined;
   let priceRangeKey = '';
-  const setPriceRange = advancedCatalog ? initCatalogFilters(page, selectedSeller, query, appliedFilters, (filters) => {
+  const setPriceRange = advancedCatalog ? initCatalogFilters(page, query, appliedFilters, (filters) => {
     appliedFilters = filters;
     updateUrl();
     const categories = filters.getAll('category');
@@ -336,13 +335,26 @@ export function renderCatalogPage(app: HTMLElement, sortBy = 'new'): void {
       message.className = 'catalog-page__message';
       message.setAttribute('role', 'status');
       if (query && searchHasProducts === false) {
-        message.textContent = 'Ничего не нашлось — попробуйте изменить поисковый запрос';
+        message.textContent = `По вашему запросу ничего не найдено: «${query}» — попробуйте изменить поисковый запрос`;
       } else if (advancedCatalog) {
         message.textContent = 'Ничего не найдено — попробуйте изменить фильтры';
       } else {
         message.textContent = 'Товары пока не добавлены';
       }
       grid.replaceChildren(message);
+      if (query && searchHasProducts === false) {
+        const home = document.createElement('a');
+        home.href = '/';
+        home.textContent = 'Перейти на главную';
+        grid.append(home);
+      } else if (appliedFilters.size) {
+        const reset = document.createElement('button');
+        reset.type = 'button';
+        reset.className = 'catalog-page__reset';
+        reset.textContent = 'Сбросить фильтры';
+        reset.addEventListener('click', () => page.querySelector<HTMLFormElement>('[data-catalog-filters]')?.reset());
+        grid.append(reset);
+      }
       return;
     }
 

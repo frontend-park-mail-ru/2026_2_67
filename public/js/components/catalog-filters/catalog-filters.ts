@@ -1,7 +1,7 @@
 import { getCategories } from '../categories/categories.js';
 import { authorizedFetch } from '../../shared/auth.js';
 
-export function initCatalogFilters(page: HTMLElement, seller: string | null, query: string, initial: URLSearchParams, onApply: (filters: URLSearchParams) => void): (minPrice: number, maxPrice: number) => void {
+export function initCatalogFilters(page: HTMLElement, query: string, initial: URLSearchParams, onApply: (filters: URLSearchParams) => void): (minPrice: number, maxPrice: number) => void {
   const form = page.querySelector<HTMLFormElement>('[data-catalog-filters]');
   const min = form?.elements.namedItem('priceMin');
   const max = form?.elements.namedItem('priceMax');
@@ -29,7 +29,6 @@ export function initCatalogFilters(page: HTMLElement, seller: string | null, que
     let expanded = false;
     const update = () => {
       const focused = list.contains(document.activeElement) ? document.activeElement : null;
-      expanded = false;
       const rows = [...list.querySelectorAll<HTMLElement>('label')];
       const selected = rows.filter((row) => row.querySelector<HTMLInputElement>('input')?.checked);
       list.prepend(...selected);
@@ -38,20 +37,17 @@ export function initCatalogFilters(page: HTMLElement, seller: string | null, que
           ? !row.querySelector<HTMLInputElement>('input')?.checked
           : index >= visibleCount;
         row.toggleAttribute(`data-${extra}`, hidden);
-        row.hidden = hidden;
+        row.hidden = !expanded && hidden;
       });
       button.hidden = !list.querySelector(`[data-${extra}]`);
-      button.textContent = 'Показать ещё';
+      button.textContent = expanded ? 'Скрыть' : 'Показать ещё';
       if (focused instanceof HTMLElement && focused.isConnected && !focused.closest('[hidden]')) {
         focused.focus({ preventScroll: true });
       }
     };
     button.addEventListener('click', () => {
       expanded = !expanded;
-      list.querySelectorAll<HTMLElement>(`[data-${extra}]`).forEach((row) => {
-        row.hidden = !expanded && !row.querySelector<HTMLInputElement>('input')?.checked;
-      });
-      button.textContent = expanded ? 'Скрыть' : 'Показать ещё';
+      update();
     });
     return update;
   }
@@ -237,16 +233,8 @@ export function initCatalogFilters(page: HTMLElement, seller: string | null, que
       max.value = '';
       ratingMin.value = '';
       ratingMax.value = '';
-      selectedCategories.forEach((value) => {
-        if (![...categoryList.querySelectorAll<HTMLInputElement>('input')].some((input) => input.value === value)) {
-          addOption(categoryList, 'category', value, true);
-        }
-      });
-      if (seller && ![...sellers.querySelectorAll<HTMLInputElement>('input')].some((input) => input.value === seller)) {
-        addOption(sellers, 'seller', seller, true);
-      }
       form.querySelectorAll<HTMLInputElement>('input[name=category], input[name=seller]').forEach((input) => {
-        input.checked = input.name === 'category' ? selectedCategories.includes(input.value) : input.value === seller;
+        input.checked = false;
       });
       updateRating(); validate();
       applyFilters();

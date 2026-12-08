@@ -27,13 +27,13 @@ export type SignupErrors = Partial<Record<keyof SignupFormValues, string>>;
 
 export function getMissingPasswordRequirements(password: string): string {
   const missing = [];
-  if (password.length < 8) missing.push('\u043d\u0435 \u043c\u0435\u043d\u0435\u0435 8 \u0441\u0438\u043c\u0432\u043e\u043b\u043e\u0432');
-  if (password.length > 72) missing.push('\u043d\u0435 \u0431\u043e\u043b\u0435\u0435 72 \u0441\u0438\u043c\u0432\u043e\u043b\u043e\u0432');
-  if (/[^\x21-\x7E]/.test(password)) missing.push('\u0442\u043e\u043b\u044c\u043a\u043e \u043f\u0435\u0447\u0430\u0442\u043d\u044b\u0435 ASCII-\u0441\u0438\u043c\u0432\u043e\u043b\u044b \u0431\u0435\u0437 \u043f\u0440\u043e\u0431\u0435\u043b\u043e\u0432');
-  if (!/[A-Z]/.test(password)) missing.push('\u0445\u043e\u0442\u044f \u0431\u044b \u043e\u0434\u043d\u0443 \u0437\u0430\u0433\u043b\u0430\u0432\u043d\u0443\u044e \u043b\u0430\u0442\u0438\u043d\u0441\u043a\u0443\u044e \u0431\u0443\u043a\u0432\u0443');
-  if (!/[a-z]/.test(password)) missing.push('\u0445\u043e\u0442\u044f \u0431\u044b \u043e\u0434\u043d\u0443 \u0441\u0442\u0440\u043e\u0447\u043d\u0443\u044e \u043b\u0430\u0442\u0438\u043d\u0441\u043a\u0443\u044e \u0431\u0443\u043a\u0432\u0443');
-  if (!/[0-9]/.test(password)) missing.push('\u0445\u043e\u0442\u044f \u0431\u044b \u043e\u0434\u043d\u0443 \u0446\u0438\u0444\u0440\u0443');
-  if (!/[^A-Za-z0-9]/.test(password)) missing.push('\u0445\u043e\u0442\u044f \u0431\u044b \u043e\u0434\u0438\u043d \u0441\u043f\u0435\u0446\u0438\u0430\u043b\u044c\u043d\u044b\u0439 \u0441\u0438\u043c\u0432\u043e\u043b');
+  if ([...password].length < 8) missing.push('не менее 8 символов');
+  if (new TextEncoder().encode(password).length > 72) missing.push('не более 72 байт');
+  if (/\s/u.test(password)) missing.push('без пробельных символов');
+  if (!/\p{Lu}/u.test(password)) missing.push('хотя бы одну заглавную букву');
+  if (!/\p{Ll}/u.test(password)) missing.push('хотя бы одну строчную букву');
+  if (!/\p{N}/u.test(password)) missing.push('хотя бы одну цифру');
+  if (!/[\p{P}\p{S}]/u.test(password)) missing.push('хотя бы один спецсимвол');
   return missing.length ? `\u041f\u0430\u0440\u043e\u043b\u044c \u0434\u043e\u043b\u0436\u0435\u043d:\n- ${missing.join(';\n- ')}` : '';
 }
 

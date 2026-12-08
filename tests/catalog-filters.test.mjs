@@ -87,7 +87,7 @@ test('catalog filters send rubles, retain selections when collapsed, and reset',
   assert.equal(app.querySelector('.site-header'), header);
   await tick();
   assert.equal(new URL(requests.at(-1), 'http://localhost').searchParams.has('priceMin'), false);
-  assert.equal(new URL(window.location.href).searchParams.get('category'), 'Books');
+  assert.equal(new URL(window.location.href).searchParams.has('category'), false);
   assert.equal(new URL(window.location.href).searchParams.has('priceMin'), false);
   assert.equal(app.querySelector('[name="priceMax"]').placeholder, '1980');
   assert.equal(last.checked, false);
@@ -201,6 +201,9 @@ test('query shows only backend categories and reveals more after six', async () 
   app.querySelector('[data-catalog-filters]').dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true }));
   await tick();
   assert.equal(new URL(window.location.href).searchParams.get('category'), 'Category 3');
+  assert.equal(app.querySelector('[data-category-toggle]').textContent, 'Скрыть');
+  assert.equal(app.querySelectorAll('[data-filter-categories] label:not([hidden])').length, 8);
+  app.querySelector('[data-category-toggle]').click();
   assert.deepEqual([...app.querySelectorAll('[data-filter-categories] label:not([hidden]) input')].map((input) => input.value), ['Category 3']);
   app.querySelector('[data-category-toggle]').click();
   assert.equal(app.querySelectorAll('[data-filter-categories] label:not([hidden])').length, 8);
@@ -216,6 +219,9 @@ test('applied sellers stay visible while other sellers move under more', async (
   form.querySelector('[data-sellers] input[value="Seller 2"]').click();
   form.querySelector('[data-sellers] input[value="Seller 8"]').click();
   form.dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true }));
+  assert.equal(app.querySelectorAll('[data-sellers] label:not([hidden])').length, 9);
+  assert.equal(app.querySelector('[data-seller-toggle]').textContent, 'Скрыть');
+  app.querySelector('[data-seller-toggle]').click();
   assert.deepEqual([...form.querySelectorAll('[data-sellers] label:not([hidden]) input')].map((input) => input.value), ['Seller 2', 'Seller 8']);
   assert.equal(app.querySelector('[data-seller-toggle]').textContent, 'Показать ещё');
   assert.deepEqual(new URL(window.location.href).searchParams.getAll('seller'), ['Seller 2', 'Seller 8']);
@@ -245,6 +251,8 @@ test('category and seller entry show one option and put alternatives under more'
   await tick();
   assert.equal(new URL(window.location.href).searchParams.get('category'), 'Category 2');
   assert.equal(app.querySelector('h1').textContent, 'Category 2');
+  assert.equal(app.querySelector('[data-category-toggle]').textContent, 'Скрыть');
+  app.querySelector('[data-category-toggle]').click();
   assert.equal(app.querySelectorAll('[data-filter-categories] label:not([hidden])').length, 1);
 
   window.history.replaceState({}, '', '/?seller=Seller+9');
@@ -264,7 +272,26 @@ test('category and seller entry show one option and put alternatives under more'
   await tick();
   assert.equal(new URL(window.location.href).searchParams.get('seller'), 'Seller 2');
   assert.equal(app.querySelector('h1').textContent, 'Товары продавца: Seller 2');
+  assert.equal(app.querySelector('[data-seller-toggle]').textContent, 'Скрыть');
+  app.querySelector('[data-seller-toggle]').click();
   assert.equal(app.querySelectorAll('[data-sellers] label:not([hidden])').length, 1);
+});
+
+test('expanded categories survive apply and option refresh; collapsing keeps selections', async () => {
+  window.history.replaceState({}, '', '/?query=Book');
+  renderCatalogPage(app);
+  await tick();
+  const toggle = app.querySelector('[data-category-toggle]');
+  toggle.click();
+  app.querySelector('[data-filter-categories] input[value="Category 2"]').click();
+  await tick();
+  assert.equal(toggle.textContent, 'Скрыть');
+  assert.equal(app.querySelectorAll('[data-filter-categories] label:not([hidden])').length, 8);
+  app.querySelector('[data-filter-categories] input[value="Category 3"]').click();
+  await tick();
+  assert.equal(toggle.textContent, 'Скрыть');
+  toggle.click();
+  assert.deepEqual([...app.querySelectorAll('[data-filter-categories] label:not([hidden]) input')].map(input => input.value), ['Category 2', 'Category 3']);
 });
 
 test('multiple categories survive apply, sorting, removal, and reset', async () => {
@@ -290,10 +317,9 @@ test('multiple categories survive apply, sorting, removal, and reset', async () 
   assert.deepEqual(sorted.searchParams.getAll('category'), ['Books', 'Category 2']);
   app.querySelector('[data-catalog-filters]').reset();
   await tick();
-  assert.deepEqual(selected(), ['Books']);
+  assert.deepEqual(selected(), []);
   app.querySelector('[data-category-toggle]').click();
   app.querySelector('[data-filter-categories] input[value="Category 2"]').click();
-  app.querySelector('[data-filter-categories] input[value="Books"]').click();
   app.querySelector('[data-catalog-filters]').dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true }));
   await tick();
   assert.deepEqual(selected(), ['Category 2']);
@@ -535,10 +561,10 @@ test('empty filtered search keeps filters when the query alone has products', as
     await tick();
     assert.equal(app.querySelector('.catalog-page__filters').hidden, false);
     assert.match(app.querySelector('.catalog-page__grid').textContent, /попробуйте изменить фильтры/);
-    const form = app.querySelector('[data-catalog-filters]');
-    form.elements.namedItem('priceMax').value = '';
-    form.dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true }));
+    app.querySelector('.catalog-page__grid button').click();
     await tick();
+    assert.equal(new URL(window.location.href).searchParams.get('query'), 'water');
+    assert.equal(new URL(window.location.href).searchParams.has('priceMax'), false);
     assert.equal(app.querySelectorAll('[data-product-card]').length, 1);
     assert.equal(app.querySelector('.catalog-page__filters').hidden, false);
   } finally {

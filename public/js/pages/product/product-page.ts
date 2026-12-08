@@ -248,6 +248,9 @@ export async function renderProductPage(app: HTMLElement, id: number, navigate: 
     if (!(image instanceof HTMLImageElement) || photos.length === 0) return;
     imageIndex = (index + photos.length) % photos.length;
     image.src = photos[imageIndex];
+    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      image.animate([{ opacity: 0.4 }, { opacity: 1 }], 180);
+    }
     image.alt = `${mapped.title}, фото ${imageIndex + 1} из ${photos.length}`;
     thumbs.forEach((thumb, thumbIndex) => thumb.setAttribute('aria-pressed', String(thumbIndex === imageIndex)));
   }

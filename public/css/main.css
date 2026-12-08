@@ -889,6 +889,7 @@ a:focus-visible, button:focus-visible {
   column-gap: 12px;
   row-gap: 14px;
   justify-items: center;
+  align-content: start;
   min-height: 164px;
 }
 .catalog-page__layout--category {
