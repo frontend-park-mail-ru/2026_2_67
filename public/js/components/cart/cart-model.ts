@@ -7,7 +7,6 @@ export interface CartItem {
   image: string;
   price: string;
   unitPrice: number;
-  originalUnitPrice?: number;
   quantity: number;
 }
 
@@ -24,7 +23,6 @@ export function mapBasket(basket: BasketResponse): CartModel {
       image: product.pictureUrl,
       price: formatMoney(product.priceResult * product.count),
       unitPrice: product.priceResult,
-      originalUnitPrice: product.price,
       quantity: product.count,
     })),
     priceSum: basket.basketSumResult,

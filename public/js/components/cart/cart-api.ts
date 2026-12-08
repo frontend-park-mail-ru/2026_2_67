@@ -53,13 +53,7 @@ async function requestBasket(path: string, options?: RequestInit): Promise<Respo
 export async function getBasket(userId: string): Promise<BasketResponse> {
   const response = await requestBasket(basketPath(userId));
   const basket = await response.json() as BasketResponse;
-  if (!basket || !Array.isArray(basket.basketProducts) || !Number.isFinite(basket.basketSumResult) || basket.basketSumResult < 0
-    || !basket.basketProducts.every((product) => product && Number.isSafeInteger(product.id) && product.id > 0
-      && typeof product.name === 'string' && typeof product.pictureUrl === 'string'
-      && Number.isFinite(product.price) && product.price >= 0
-      && Number.isFinite(product.priceResult) && product.priceResult >= 0
-      && Number.isSafeInteger(product.count) && product.count > 0)
-    || new Set(basket.basketProducts.map((product) => product.id)).size !== basket.basketProducts.length) {
+  if (!Array.isArray(basket.basketProducts) || !Number.isFinite(basket.basketSumResult)) {
     throw new Error('Сервер вернул корзину в неожиданном формате');
   }
   return basket;
@@ -72,13 +66,10 @@ export async function getBasketValidity(userId: string): Promise<BasketValidityR
   } catch (error) {
     if (!(error instanceof BasketRequestError) || error.status !== 422) throw error;
     const result = JSON.parse(error.responseBody ?? '') as BasketValidityResponse;
-    if (!result || !Array.isArray(result.products) || !result.products.length
-      || !result.products.every((product) => product && Number.isSafeInteger(product.id) && product.id > 0
-        && Number.isSafeInteger(product.newAvailableCount) && product.newAvailableCount >= 0)) {
-      throw new Error('Сервер вернул доступность корзины в неожиданном формате');
-    }
+    if (!Array.isArray(result.products)) throw new Error('Сервер вернул доступность корзины в неожиданном формате');
     return {
-      products: result.products,
+      products: result.products.filter((product) => Number.isInteger(product.id) && product.id > 0
+        && Number.isInteger(product.newAvailableCount) && product.newAvailableCount >= 0),
       isInvalid: true,
     };
   }

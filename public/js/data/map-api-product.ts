@@ -35,25 +35,19 @@ export interface ProductCard {
   reviewsCount: number;
 }
 
-export function mapProductPrice(product: Pick<ApiProduct, 'price' | 'priceResult'>): Pick<ProductCard, 'price' | 'oldPrice' | 'discountPercent'> {
+/** Maps a backend product to the product-card view model. */
+export function mapApiProduct(product: ApiProduct): ProductCard {
   const price = product.price ?? 0;
   const hasDiscount = Number.isFinite(price) && Number.isFinite(product.priceResult)
     && product.priceResult >= 0 && price > product.priceResult;
-  return {
-    price: formatMoney(product.priceResult),
-    oldPrice: hasDiscount ? formatMoney(price) : undefined,
-    discountPercent: hasDiscount ? Math.max(1, Math.round((1 - product.priceResult / price) * 100)) : undefined,
-  };
-}
-
-/** Maps a backend product to the product-card view model. */
-export function mapApiProduct(product: ApiProduct): ProductCard {
   return {
     id: product.id,
     title: product.name,
     sellerName: typeof product.sellerName === 'string' ? product.sellerName : '',
     images: product.pictureUrls,
-    ...mapProductPrice(product),
+    price: formatMoney(product.priceResult),
+    oldPrice: hasDiscount ? formatMoney(price) : undefined,
+    discountPercent: hasDiscount ? Math.max(1, Math.round((1 - product.priceResult / price) * 100)) : undefined,
     availableCount: Number.isInteger(product.availableCount) && Number(product.availableCount) >= 0
       ? product.availableCount : undefined,
     rating: product.rating,

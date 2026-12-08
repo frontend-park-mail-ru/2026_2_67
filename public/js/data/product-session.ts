@@ -1,4 +1,3 @@
-import { rememberProductStock } from '../components/cart/stock-state.js';
 import type { ApiProduct } from './map-api-product.js';
 
 const prefix = 'vibe-product-';
@@ -6,7 +5,6 @@ const prefix = 'vibe-product-';
 export function rememberProducts(products: ApiProduct[]): void {
   for (const product of products) {
     if (!Number.isSafeInteger(product.id) || product.id <= 0 || typeof product.name !== 'string') continue;
-    rememberProductStock(product.id, product.availableCount);
     try {
       sessionStorage.setItem(`${prefix}${product.id}`, JSON.stringify(product));
     } catch {

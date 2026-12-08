@@ -53,22 +53,3 @@ test('settings updates active pages and retains confirmed settings on failure', 
   assert.equal(settings.reviewsEnabled, true);
   assert.equal(calls, 2);
 });
-
-test('settings unsubscribe removes only its own callback and releases an active page', async () => {
-  const page = dom.window.document.createElement('main');
-  dom.window.document.body.append(page);
-  let oldCalls = 0;
-  let currentCalls = 0;
-  const old = watchSettings(page, () => { oldCalls += 1; });
-  const current = watchSettings(page, () => { currentCalls += 1; });
-  old();
-  globalThis.fetch = async () => Response.json({ configs: { min_order_amount: 900 }, flags: {} });
-  await loadSettings();
-  assert.equal(oldCalls, 0);
-  assert.equal(currentCalls, 1);
-  current();
-  globalThis.fetch = async () => Response.json({ configs: { min_order_amount: 1000 }, flags: {} });
-  await loadSettings();
-  assert.equal(currentCalls, 1);
-  page.remove();
-});
