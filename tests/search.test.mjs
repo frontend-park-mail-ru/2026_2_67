@@ -28,10 +28,13 @@ let requests;
 let productResponse;
 let categoriesFail = true;
 let categoryRequests = 0;
+let categoryResponse;
 globalThis.fetch = async (url, options = {}) => {
   const path = String(url);
   if (path.startsWith('file:')) return new Response(readFileSync(new URL(path), 'utf8'));
   requests.push({ path, options });
+  if (path.startsWith('/api/v1/categories/search?')) return categoryResponse(path);
+  if (path.startsWith('/api/v1/sellers/search?')) return Response.json({ sellers: [] });
   if (path === '/api/v1/categories/') {
     categoryRequests += 1;
     if (categoriesFail) return new Response(null, { status: 503 });
@@ -48,6 +51,7 @@ test.beforeEach(() => {
   app.innerHTML = header({});
   requests = [];
   productResponse = () => Response.json({ products: [] });
+  categoryResponse = () => Response.json({ categories: [] });
 });
 
 function input(value) {
@@ -57,12 +61,13 @@ function input(value) {
   return field;
 }
 
-test('debounce, minimum length, errors and retry with cached categories', async (t) => {
+test('debounce, minimum length, errors and retry with independent category search', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   input('т');
   t.mock.timers.tick(400);
   assert.equal(requests.length, 0);
   productResponse = () => new Response(null, { status: 503 });
+  categoryResponse = () => new Response(null, { status: 503 });
   input('те');
   t.mock.timers.tick(399);
   assert.equal(requests.length, 0);
@@ -71,9 +76,10 @@ test('debounce, minimum length, errors and retry with cached categories', async 
   await tick();
   assert.match(app.textContent, /Не удалось загрузить товары/);
   assert.match(app.textContent, /Не удалось загрузить категории/);
-  assert.equal(requests[0].path, '/api/v1/products?query=%D1%82%D0%B5%D0%BB&limit=5');
+  assert.equal(requests[0].path, '/api/v1/products/search?query=%D1%82%D0%B5%D0%BB&limit=5');
   assert.equal(requests[0].options.credentials, 'include');
   categoriesFail = false;
+  categoryResponse = () => Response.json({ categories: Array.from({ length: 4 }, () => ({ category: 'Телефоны' })) });
   productResponse = () => Response.json({ products: Array.from({ length: 7 }, (_, i) => ({ id: i + 1, name: '<img src=x>' })) });
   input('теле');
   t.mock.timers.tick(400);
@@ -86,7 +92,8 @@ test('debounce, minimum length, errors and retry with cached categories', async 
   assert.equal(app.querySelector('[data-category]').dataset.category, 'Телефоны');
   await getCategories();
   await getCategories();
-  assert.equal(categoryRequests, 2);
+  assert.equal(categoryRequests, 1);
+  assert.equal(requests.filter(({ path }) => path.startsWith('/api/v1/categories/search?')).length, 2);
 });
 
 test('late responses cannot replace a newer query or reopen a dismissed panel', async (t) => {
@@ -134,7 +141,7 @@ test('empty results and late response after Escape', async (t) => {
 
 test('pending search hides empty sections and categories can appear before products', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
-  categoriesFail = false;
+  categoryResponse = () => Response.json({ categories: [{ category: 'Телефоны' }] });
   let resolveProducts;
   productResponse = () => new Promise((resolve) => { resolveProducts = resolve; });
   input('тел');
@@ -153,7 +160,7 @@ test('pending search hides empty sections and categories can appear before produ
 
 test('suggestions highlight text and keyboard navigation works across independent sections', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
-  categoriesFail = false;
+  categoryResponse = () => Response.json({ categories: [{ category: 'Телефоны' }] });
   productResponse = () => Response.json({ products: [{ id: 9, name: 'Телефон' }] });
   const field = input('тел');
   field.focus();
@@ -193,7 +200,7 @@ test('catalog sends query with category, cursor and retry, without local filteri
   app.querySelector('[data-retry-products]').click();
   await tick();
   assert.equal(new URL(requests.at(-1).path, window.location.origin).searchParams.get('query'), 'телефон');
-  assert.match(app.querySelector('.catalog-page__grid').textContent, /По вашему запросу ничего не найдено/);
+  assert.equal(app.querySelector('.catalog-page__grid').textContent.trim(), 'Ничего не нашлось — попробуйте изменить поисковый запрос');
 });
 
 test('catalog observer appends once, deduplicates ids and stops at a repeated cursor', async () => {

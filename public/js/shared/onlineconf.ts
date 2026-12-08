@@ -14,8 +14,11 @@ const pages = new Map<Element, () => void>();
 let userId: string | undefined;
 let requestNumber = 0;
 
-export function watchSettings(page: Element, update: () => void): void {
+export function watchSettings(page: Element, update: () => void): () => void {
   pages.set(page, update);
+  return () => {
+    if (pages.get(page) === update) pages.delete(page);
+  };
 }
 
 function updatePages(): void {

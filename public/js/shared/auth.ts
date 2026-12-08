@@ -1,4 +1,5 @@
 import { clearStockState } from '../components/cart/stock-state.js';
+import { resetCartState } from '../components/cart/cart-state.js';
 
 const API_BASE_URL = '/api/v1';
 const ACCESS_TOKEN_KEY = 'accessToken';
@@ -80,12 +81,17 @@ function saveSession(session: AuthSession): void {
   }
   const nextUserId = session.userId === undefined ? tokenUserId(session.accessToken) : String(session.userId);
   if (!nextUserId || !/^\d+$/.test(nextUserId)) throw new TypeError('Access token has no valid user ID.');
+  if (userId !== nextUserId) {
+    resetCartState();
+    clearStockState();
+  }
   accessToken = session.accessToken;
   userId = nextUserId;
   sessionGeneration += 1;
 }
 
 function clearSession(): void {
+  resetCartState();
   clearStockState();
   sessionGeneration += 1;
   refreshController?.abort();

@@ -3,7 +3,7 @@ import {
   initProductCard,
 } from '../../components/product-card/product-card.js';
 import { catalogTemplate } from '../../templates/templates.js';
-import { mapApiProduct } from '../../data/map-api-product.js';
+import { mapApiProduct, mapProductPrice } from '../../data/map-api-product.js';
 import { rememberProducts } from '../../data/product-session.js';
 import type { ApiProduct, ProductCard } from '../../data/map-api-product.js';
 import { initCart } from '../../components/cart/cart.js';
@@ -296,6 +296,15 @@ export function renderCatalogPage(app: HTMLElement, sortBy = 'new'): void {
     }
   }
 
+  function productForCart(product: ProductCard): ProductCard {
+    const item = cart.getItems().find((item) => item.id === product.id);
+    return {
+      ...product,
+      ...(item ? mapProductPrice({ price: item.originalUnitPrice, priceResult: item.unitPrice }) : {}),
+      availableCount: cart.getCheckedAvailableCount(product.id),
+    };
+  }
+
   function updateProductControls(card: Element, product: ProductCard): void {
     const productId = product.id;
     const oldControls = card.querySelector('[data-cart-controls]');
@@ -307,9 +316,15 @@ export function renderCatalogPage(app: HTMLElement, sortBy = 'new'): void {
     const quantity = cart.getProductQuantity(productId);
     const template = document.createElement('template');
     template.innerHTML = createProductCard(
-      { ...product, availableCount: cart.getCheckedAvailableCount(productId) ?? product.availableCount },
+      productForCart(product),
       true, quantity, cart.isIncreaseDisabled(productId), getStockWarning(productId),
     );
+    const price = card.querySelector('.product-card__price');
+    const nextPrice = template.content.querySelector('.product-card__price');
+    if (price && nextPrice) updateCartMarkup(price, nextPrice.innerHTML);
+    card.querySelector('.product-card__discount')?.remove();
+    const discount = template.content.querySelector('.product-card__discount');
+    if (discount) card.querySelector('.product-card__image-wrap')?.prepend(discount);
     const newControls = template.content.querySelector('[data-cart-controls]');
     if (!newControls) throw new Error('Не найдены элементы управления корзиной');
     if (!oldControls) {
@@ -346,9 +361,7 @@ export function renderCatalogPage(app: HTMLElement, sortBy = 'new'): void {
       return;
     }
 
-    renderProducts(grid, products.map((product) => ({
-      ...product, availableCount: cart.getCheckedAvailableCount(product.id) ?? product.availableCount,
-    })), cart.getProductQuantity, cart.isIncreaseDisabled, getStockWarning, cart.canUseCart());
+    renderProducts(grid, products.map(productForCart), cart.getProductQuantity, cart.isIncreaseDisabled, getStockWarning, cart.canUseCart());
 
   }
 
@@ -400,9 +413,7 @@ export function renderCatalogPage(app: HTMLElement, sortBy = 'new'): void {
     products.push(...unique);
     nextCursor = cursor;
     loadMoreWrap.hidden = !nextCursor;
-    if (unique.length) renderProducts(grid, unique.map((product) => ({
-      ...product, availableCount: cart.getCheckedAvailableCount(product.id) ?? product.availableCount,
-    })), cart.getProductQuantity, cart.isIncreaseDisabled, getStockWarning, cart.canUseCart(), true);
+    if (unique.length) renderProducts(grid, unique.map(productForCart), cart.getProductQuantity, cart.isIncreaseDisabled, getStockWarning, cart.canUseCart(), true);
     updateProductCount();
   }
 

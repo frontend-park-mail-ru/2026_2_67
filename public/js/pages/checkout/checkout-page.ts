@@ -179,7 +179,7 @@ export function renderCheckoutPage(app: HTMLElement, onEmptyCart: () => void = (
   });
 
   submitButton.addEventListener('click', async () => {
-    if (submitButton.disabled || isSubmitting || !selectedPickupPoint) {
+    if (submitButton.disabled || isSubmitting || !selectedPickupPoint || !cart.canCheckout()) {
       return;
     }
 
@@ -192,7 +192,7 @@ export function renderCheckoutPage(app: HTMLElement, onEmptyCart: () => void = (
     try {
       availabilityConfirmed = false;
       await checkPreview(selectedPickupPoint);
-      if (!settings.checkoutEnabled || cart.getMinOrderRemaining() > 0) {
+      if (!cart.canCheckout()) {
         throw new Error('Условия оформления изменились. Проверьте настройки заказа');
       }
       const response = await authorizedFetch('/orders/', {

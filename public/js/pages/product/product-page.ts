@@ -2,7 +2,7 @@ import { settings, watchSettings } from '../../shared/onlineconf.js';
 import { authorizedFetch, getCurrentUser } from '../../shared/auth.js';
 import { updateCartMarkup } from '../../components/cart/cart-dom.js';
 import { initCart } from '../../components/cart/cart.js';
-import { mapApiProduct } from '../../data/map-api-product.js';
+import { mapApiProduct, mapProductPrice } from '../../data/map-api-product.js';
 import { productCartControlsTemplate, productDetailTemplate, productPageTemplate } from '../../templates/templates.js';
 import { loadProduct } from './load-product.js';
 import { initProductReviews, productReviewsView } from './product-reviews.js';
@@ -258,19 +258,30 @@ export async function renderProductPage(app: HTMLElement, id: number, navigate: 
   const cartControls = body.querySelectorAll<HTMLElement>('[data-product-cart]');
   const message = body.querySelector<HTMLElement>('[data-detail-message]');
   const retry = body.querySelector<HTMLButtonElement>('[data-detail-retry]');
+  const price = body.querySelector('.product-page__price');
 
   function updateCartState(): void {
     const error = cart.getErrorMessage();
     if (message) message.textContent = error;
     if (retry) retry.hidden = !error.startsWith('Не удалось');
 
+    const priceItem = cart.getItems().find((item) => item.id === id);
+    if (price) {
+      const template = document.createElement('template');
+      template.innerHTML = productDetailTemplate({
+        ...mapped,
+        ...(priceItem ? mapProductPrice({ price: priceItem.originalUnitPrice, priceResult: priceItem.unitPrice }) : {}),
+      });
+      const next = template.content.querySelector('.product-page__price');
+      if (next) updateCartMarkup(price, next.innerHTML);
+    }
     for (const controls of cartControls) {
       if (user && !cart.canUseCart()) {
         controls.textContent = cart.isLoading() ? 'Загрузка корзины…' : '';
         continue;
       }
       const item = cart.getDisplayItems().find((item) => item.id === id);
-      const availableCount = cart.getCheckedAvailableCount(id) ?? mapped.availableCount;
+      const availableCount = cart.getCheckedAvailableCount(id);
       updateCartMarkup(controls, productCartControlsTemplate({
         title: mapped.title,
         quantity: cart.getProductQuantity(id),
