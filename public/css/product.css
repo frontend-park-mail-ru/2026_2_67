@@ -281,6 +281,10 @@
   .product-review time { white-space: nowrap; }
   .product-bar__description small { white-space: normal; }
 }
+@media (max-width: 360px) {
+  /* На узком экране продавец забирает место у названия товара. */
+  .product-bar__seller { display: none; }
+}
 @media (prefers-reduced-motion: reduce) {
   .product-bar { transition: none; }
 }

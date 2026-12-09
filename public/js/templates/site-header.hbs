@@ -30,7 +30,7 @@
       </form>
     </div>
     <nav class="site-header__nav" aria-label="Действия и аккаунт">
-      <button class="site-header__mobile-catalog" type="button" data-catalog-toggle aria-label="Каталог" aria-controls="catalog-menu" aria-expanded="false"{{#if isCatalog}} aria-current="page"{{/if}}><span aria-hidden="true">☰</span><span>Каталог</span></button>
+      <button class="site-header__mobile-catalog" type="button" data-catalog-toggle aria-label="Каталог" aria-controls="catalog-menu" aria-expanded="false"><span aria-hidden="true">☰</span><span>Каталог</span></button>
       <button class="site-header__icon site-header__icon--cart" type="button" aria-label="Корзина" aria-controls="cart-panel" aria-expanded="false"><span class="site-header__icon-image"><img src="/images/02-cart (1).svg" alt="" /><span class="site-header__cart-count" aria-hidden="true" hidden></span></span></button>
       {{#if user}}
       <a class="site-header__icon site-header__icon--link site-header__icon--orders" href="/orders" data-page="orders" aria-label="Заказы"{{#if isOrders}} aria-current="page"{{/if}}><span class="site-header__icon-image"><img src="/images/04-orders (1).svg" alt="" /></span></a>

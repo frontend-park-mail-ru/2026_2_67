@@ -255,6 +255,10 @@ test('popular products paginate independently without duplicate requests or card
   assert.equal(app.querySelectorAll('.catalog-page__popular [data-product-card]').length, 2);
   assert.equal(more.hidden, true);
   assert.match(app.querySelector('[data-product-count]').textContent, /0/);
+  app.querySelector('[data-sort-by="asc-price"]').click();
+  await tick();
+  assert.equal(requests.filter(({ path }) => path.includes('sortBy=buy-count')).length, popularRequests.length);
+  assert.equal(app.querySelectorAll('.catalog-page__popular [data-product-card]').length, 2);
 });
 
 test('empty-search title safely shortens a long query and keeps the full input', async () => {

@@ -190,10 +190,6 @@ export function renderCatalogPage(app: HTMLElement, sortBy = 'new'): void {
   filterPanel?.querySelector('[data-close-filters]')?.addEventListener('click', () => closeMobileFilters(false));
   filterBackdrop?.addEventListener('click', () => closeMobileFilters(false));
   filterPanel?.addEventListener('keydown', (event) => { if (event.key === 'Escape') closeMobileFilters(false); });
-  page.querySelector('[data-mobile-sort]')?.addEventListener('click', () => {
-    const sortControl = page.querySelector<HTMLDetailsElement>('.catalog-page__sort');
-    if (sortControl) { sortControl.open = !sortControl.open; sortControl.querySelector<HTMLElement>('summary')?.focus(); }
-  });
   let appliedFilters = new URLSearchParams();
   for (const key of advancedCatalog ? ['priceMin', 'priceMax'] : []) {
     const value = searchParams.get(key);
@@ -235,7 +231,13 @@ export function renderCatalogPage(app: HTMLElement, sortBy = 'new'): void {
       count += 1;
       const chip = document.createElement('button');
       chip.type = 'button';
-      chip.textContent = `${key === 'category' ? 'Категория' : key === 'seller' ? 'Продавец' : key.startsWith('price') ? 'Цена' : 'Рейтинг'}: ${value} ×`;
+      const chipLabel = document.createElement('span');
+      chipLabel.className = 'catalog-page__active-filter-label';
+      chipLabel.textContent = `${key === 'category' ? 'Категория' : key === 'seller' ? 'Продавец' : key.startsWith('price') ? 'Цена' : 'Рейтинг'}: ${value}`;
+      const chipRemove = document.createElement('span');
+      chipRemove.setAttribute('aria-hidden', 'true');
+      chipRemove.textContent = '×';
+      chip.append(chipLabel, chipRemove);
       chip.setAttribute('aria-label', `Удалить фильтр ${value}`);
       chip.addEventListener('click', () => {
         if (!filterForm) return;
@@ -501,6 +503,7 @@ export function renderCatalogPage(app: HTMLElement, sortBy = 'new'): void {
 
   async function loadPopular(append = false): Promise<void> {
     // У подборки собственный курсор и набор id; её ответ не меняет основную выдачу.
+    if (popularLoaded && !append) { popular.hidden = !popularProducts.length; return; }
     if (popularLoading || (append && (!popularCursor || popularSeenCursors.has(popularCursor)))) return;
     popularLoading = true;
     popularFailed = false;

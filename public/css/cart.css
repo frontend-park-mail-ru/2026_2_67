@@ -6,7 +6,7 @@
   display: flex;
   flex-direction: column;
   width: min(486px, calc(100vw - 32px));
-  height: min(680px, calc(100dvh - 100px));
+  height: min(680px, calc(100dvh - 138px));
   padding: 12px;
   overflow: hidden;
   border: 1px solid var(--vm-border);
@@ -130,6 +130,14 @@
   overflow-y: auto;
   list-style: none;
 }
+
+/* Центральная область занимает одно и то же место при любом состоянии корзины. */
+.site-header__cart-panel .cart-list,
+.site-header__cart-panel > .cart-message:not(.visually-hidden) { flex: 1 1 0; min-height: 0; }
+.site-header__cart-panel .cart-empty { flex: 1 1 0; min-height: 0; }
+.site-header__cart-panel .cart-footer { flex: none; }
+.site-header__cart-panel .cart-footer .cart-minimum[role="status"] { min-height: 1.25em; }
+.site-header__cart-panel .cart-footer .cart-minimum[role="status"][hidden] { display: block; visibility: hidden; }
 
 .cart-item {
   display: grid;

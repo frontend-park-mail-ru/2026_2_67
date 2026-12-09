@@ -12,6 +12,18 @@ import { settings, watchSettings } from '../../shared/onlineconf.js';
 const itemCountRules = new Intl.PluralRules('ru-RU');
 const itemCountWords: Record<string, string> = { one: 'товар', few: 'товара', many: 'товаров', other: 'товара' };
 const VALIDITY_INTERVAL_MS = 5000;
+let cartPanelFitBound = false;
+
+function fitCartPanel(panel: HTMLElement): void {
+  // Ограничиваем панель фактическим положением под шапкой, а не фиксированным отступом.
+  if (panel.hidden) return;
+  if (typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 900px)').matches) {
+    panel.style.removeProperty('height');
+    return;
+  }
+  const available = window.innerHeight - panel.getBoundingClientRect().top - 16;
+  panel.style.height = `${Math.min(680, Math.max(0, available))}px`;
+}
 
 export interface CartController {
   getProductQuantity(productId: number): number;
@@ -49,6 +61,13 @@ export function initCart(page: Element, userId: string | undefined, onCartChange
   const cartButton = requireCartElement(page, '.site-header__icon--cart');
   const cartCount = requireCartElement(cartButton, '.site-header__cart-count');
   const cartPanel = requireCartElement(page, '#cart-panel');
+  if (!cartPanelFitBound) {
+    cartPanelFitBound = true;
+    window.addEventListener('resize', () => {
+      const panel = document.querySelector<HTMLElement>('#cart-panel');
+      if (panel && !panel.hidden) fitCartPanel(panel);
+    });
+  }
   let cart: CartModel | null = null;
   let activeRequests = 0;
   let errorMessage = '';
@@ -463,6 +482,7 @@ export function initCart(page: Element, userId: string | undefined, onCartChange
     }
     cartPanel.hidden = !cartPanel.hidden;
     cartButton.setAttribute('aria-expanded', String(!cartPanel.hidden));
+    if (!cartPanel.hidden) fitCartPanel(cartPanel);
   }
 
   function handleCloseButtonClick(event: Event): void {

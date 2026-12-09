@@ -22,7 +22,7 @@
     <strong class="cart-total__price">{{totalPrice}}</strong>
   </div>
   <p class="cart-minimum">Минимальная сумма заказа — {{minOrderAmount}}</p>
-  {{#if minOrderRemaining}}<p class="cart-minimum" role="status">Добавьте товаров ещё на {{minOrderRemaining}}</p>{{/if}}
+  {{#if items}}<p class="cart-minimum" role="status"{{#unless minOrderRemaining}} hidden{{/unless}}>{{#if minOrderRemaining}}Добавьте товаров ещё на {{minOrderRemaining}}{{/if}}</p>{{/if}}
   <a class="cart-footer__button" href="/cart" data-page="cart">Перейти в корзину</a>
 </div>
 {{/if}}
