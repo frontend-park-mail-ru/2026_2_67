@@ -1,8 +1,8 @@
 import { productUrl } from '../../shared/product-url.js';
 
-type SearchProduct = { id: number; name: string };
-type SearchCategory = { category: string };
-type SearchSeller = { name: string };
+type SearchProduct = { id: number; name: string; pictureUrl?: string; sellerName?: string };
+type SearchCategory = { category: string; pictureUrl?: string };
+type SearchSeller = { name: string; avatarUrl?: string };
 
 async function fetchSuggestions<T>(resource: string, key: string, query: string, limit: number, signal: AbortSignal, isItem: (item: unknown) => item is T): Promise<T[]> {
   const params = new URLSearchParams({ query, limit: String(limit) });
@@ -39,6 +39,31 @@ function highlight(element: HTMLElement, name: string, query: string): void {
   const mark = document.createElement('mark');
   mark.textContent = name.slice(index, index + query.length);
   element.append(mark, document.createTextNode(name.slice(index + query.length)));
+}
+
+function addSuggestionContent(target: HTMLElement, name: string, query: string, imageUrl?: string, detail?: string): void {
+  // Размер задаёт контейнер, поэтому отсутствующая или битая картинка не сдвигает строки.
+  const picture = document.createElement('span');
+  picture.className = 'site-header__suggestion-picture';
+  if (imageUrl) {
+    const image = document.createElement('img');
+    image.src = imageUrl;
+    image.alt = '';
+    image.loading = 'lazy';
+    image.addEventListener('error', () => image.remove(), { once: true });
+    picture.append(image);
+  }
+  const copy = document.createElement('span');
+  copy.className = 'site-header__suggestion-copy';
+  const label = document.createElement('span');
+  highlight(label, name, query);
+  copy.append(label);
+  if (detail) {
+    const secondary = document.createElement('small');
+    secondary.textContent = detail;
+    copy.append(secondary);
+  }
+  target.append(picture, copy);
 }
 
 /** Подключается один раз к app и работает после замены шапки при SPA-переходах. */
@@ -95,7 +120,7 @@ export function initSearch(app: HTMLElement): () => void {
           for (const product of items) {
             const link = document.createElement('a');
             link.className = 'site-header__suggestion';
-            highlight(link, product.name, query);
+            addSuggestionContent(link, product.name, query, product.pictureUrl, product.sellerName);
             link.href = productUrl(product.id, product.name);
             link.dataset.productLink = '';
             const item = document.createElement('li');
@@ -120,7 +145,7 @@ export function initSearch(app: HTMLElement): () => void {
           const button = document.createElement('button');
           button.type = 'button';
           button.className = 'site-header__suggestion';
-          highlight(button, category.category, query);
+          addSuggestionContent(button, category.category, query, category.pictureUrl);
           button.dataset.category = category.category;
           const item = document.createElement('li');
           item.append(button);
@@ -143,7 +168,7 @@ export function initSearch(app: HTMLElement): () => void {
           const button = document.createElement('button');
           button.type = 'button';
           button.className = 'site-header__suggestion';
-          highlight(button, seller.name, query);
+          addSuggestionContent(button, seller.name, query, seller.avatarUrl);
           button.dataset.seller = seller.name;
           const item = document.createElement('li');
           item.append(button);

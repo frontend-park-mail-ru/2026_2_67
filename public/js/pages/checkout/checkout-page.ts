@@ -156,7 +156,7 @@ export function renderCheckoutPage(app: HTMLElement, onEmptyCart: () => void = (
         } catch (error) {
           pickupStatus.textContent = error instanceof ProductsUnavailableError
             ? 'Пункт выдачи не выбран'
-            : error instanceof Error ? error.message : 'Не удалось проверить выбранный пункт выдачи';
+            : 'Не удалось проверить выбранный пункт выдачи. Попробуйте ещё раз';
           return false;
         }
       });
@@ -171,7 +171,8 @@ export function renderCheckoutPage(app: HTMLElement, onEmptyCart: () => void = (
       pickupStatus.textContent = 'Выберите пункт выдачи на карте';
       pickupButton.hidden = true;
     } catch (error) {
-      pickupStatus.textContent = error instanceof Error ? error.message : 'Не удалось показать пункты выдачи';
+      pickupStatus.textContent = error instanceof Error && error.message === 'Пункты выдачи пока не добавлены'
+        ? error.message : 'Не удалось показать пункты выдачи. Попробуйте ещё раз';
       pickupMap.hidden = true;
     } finally {
       pickupButton.disabled = false;
@@ -193,7 +194,9 @@ export function renderCheckoutPage(app: HTMLElement, onEmptyCart: () => void = (
       availabilityConfirmed = false;
       await checkPreview(selectedPickupPoint);
       if (!settings.checkoutEnabled || cart.getMinOrderRemaining() > 0) {
-        throw new Error('Условия оформления изменились. Проверьте настройки заказа');
+        throw new Error(!settings.checkoutEnabled
+          ? 'Оформление заказов временно недоступно'
+          : 'Добавьте товаров до минимальной суммы заказа');
       }
       const response = await authorizedFetch('/orders/', {
         method: 'POST',
@@ -213,7 +216,10 @@ export function renderCheckoutPage(app: HTMLElement, onEmptyCart: () => void = (
       requireElement(page, '#checkout-basket-title').textContent = 'Товары в заказе';
       await cart.reloadCart();
     } catch (error) {
-      orderStatus.textContent = error instanceof Error ? error.message : 'Не удалось оформить заказ. Попробуйте ещё раз';
+      orderStatus.textContent = error instanceof ProductsUnavailableError
+        ? error.message
+        : error instanceof Error && ['Оформление заказов временно недоступно', 'Добавьте товаров до минимальной суммы заказа'].includes(error.message)
+          ? error.message : 'Не удалось оформить заказ. Попробуйте ещё раз';
     } finally {
       isSubmitting = false;
       pickupMap.inert = orderCompleted;

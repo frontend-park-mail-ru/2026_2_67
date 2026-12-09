@@ -1,7 +1,8 @@
 import { getCategories } from '../categories/categories.js';
 import { authorizedFetch } from '../../shared/auth.js';
 
-export function initCatalogFilters(page: HTMLElement, query: string, initial: URLSearchParams, onApply: (filters: URLSearchParams) => void): (minPrice: number, maxPrice: number) => void {
+/** Хранит выбор в чекбоксах и передаёт проверенные параметры каталогу. */
+export function initCatalogFilters(page: HTMLElement, query: string, initial: URLSearchParams, onApply: (filters: URLSearchParams) => void): (minPrice: number | null, maxPrice: number | null) => void {
   const form = page.querySelector<HTMLFormElement>('[data-catalog-filters]');
   const min = form?.elements.namedItem('priceMin');
   const max = form?.elements.namedItem('priceMax');
@@ -31,8 +32,7 @@ export function initCatalogFilters(page: HTMLElement, query: string, initial: UR
       const focused = list.contains(document.activeElement) ? document.activeElement : null;
       const rows = [...list.querySelectorAll<HTMLElement>('label')];
       const selected = rows.filter((row) => row.querySelector<HTMLInputElement>('input')?.checked);
-      list.prepend(...selected);
-      [...list.querySelectorAll<HTMLElement>('label')].forEach((row, index) => {
+      rows.forEach((row, index) => {
         const hidden = selected.length > 0
           ? !row.querySelector<HTMLInputElement>('input')?.checked
           : index >= visibleCount;
@@ -64,17 +64,15 @@ export function initCatalogFilters(page: HTMLElement, query: string, initial: UR
   ratingMax.value = initial.get('ratingMax') ?? '';
 
   const updateRating = (): boolean => {
-    const invalid = !ratingMin.validity.valid || !ratingMax.validity.valid
-      || Number(ratingMin.value || 0) > Number(ratingMax.value || 5);
-    ratingError.textContent = invalid ? 'Укажите рейтинг от 0 до 5. Значение «От» должно быть не больше «До»' : '';
-    ratingError.hidden = !invalid;
-    return !invalid;
+    let message = '';
+    if ([ratingMin, ratingMax].some((field) => field.validity.badInput || (field.value && !Number.isFinite(Number(field.value))))) message = 'Укажите рейтинг числом от 0 до 5';
+    else if ([ratingMin, ratingMax].some((field) => field.value && (Number(field.value) < 0 || Number(field.value) > 5))) message = 'Рейтинг должен быть от 0 до 5';
+    else if ([ratingMin, ratingMax].some((field) => field.value && !/^\d+(?:\.\d)?$/.test(field.value))) message = 'Укажите рейтинг с точностью до 0,1';
+    else if (Number(ratingMin.value || 0) > Number(ratingMax.value || 5)) message = 'Рейтинг «От» не может превышать рейтинг «До»';
+    ratingError.textContent = message;
+    ratingError.hidden = !message;
+    return !message;
   };
-
-  for (const field of [ratingMin, ratingMax]) {
-    field.addEventListener('input', updateRating);
-  }
-  updateRating();
 
   const selectedCategories = initial.getAll('category');
   if (selectedCategories.length) {
@@ -85,20 +83,41 @@ export function initCatalogFilters(page: HTMLElement, query: string, initial: UR
 
   min.value = initial.get('priceMin') ?? '';
   max.value = initial.get('priceMax') ?? '';
+  let priceBounds: [number, number] | null = null;
   const validate = (): boolean => {
     const fields = [min, max];
     let message = '';
     if (fields.some((field) => field.validity.badInput || (field.value && !Number.isFinite(Number(field.value))))) message = 'Введите корректную цену';
     else if (fields.some((field) => field.value && Number(field.value) < 0)) message = 'Цена не может быть отрицательной';
-    else if (fields.some((field) => field.value && !Number.isInteger(Number(field.value)))) message = 'Укажите цену в целых рублях';
+    else if (fields.some((field) => field.value && !Number.isSafeInteger(Math.round(Number(field.value) * 100)))) message = 'Цена слишком большая';
+    else if (fields.some((field) => field.value && !/^\d+(?:\.\d{1,2})?$/.test(field.value))) message = 'Укажите цену в рублях с точностью до копейки';
     else if (min.value && max.value && Number(min.value) > Number(max.value)) message = 'Цена «От» не может превышать цену «До»';
+    else if (priceBounds && min.value && (Number(min.value) < priceBounds[0] || Number(min.value) > priceBounds[1])) message = `Цена «От» должна быть от ${priceBounds[0]} до ${priceBounds[1]} ₽`;
+    else if (priceBounds && max.value && (Number(max.value) < priceBounds[0] || Number(max.value) > priceBounds[1])) message = `Цена «До» должна быть от ${priceBounds[0]} до ${priceBounds[1]} ₽`;
     error.textContent = message;
     error.hidden = !message;
     return !message;
   };
-  for (const field of [min, max]) {
-    field.addEventListener('input', validate);
-  }
+  const numericFields = [min, max, ratingMin, ratingMax];
+  const confirmed = new Map(numericFields.map((field) => [field, field.value]));
+  const commitGroup = (fields: HTMLInputElement[], check: () => boolean, target: HTMLElement): void => {
+    if (check()) {
+      fields.forEach((field) => confirmed.set(field, field.value));
+      return;
+    }
+    const message = target.textContent ?? '';
+    fields.forEach((field) => { if (field.value !== confirmed.get(field)) field.value = confirmed.get(field) ?? ''; });
+    if (!check()) {
+      fields.forEach((field) => { field.value = ''; confirmed.set(field, ''); });
+      check();
+    }
+    target.textContent = message;
+    target.hidden = false;
+  };
+  numericFields.forEach((field) => field.addEventListener('input', () => {
+    if (field === min || field === max) validate();
+    else updateRating();
+  }));
   const readFilters = (): URLSearchParams => {
     const filters = new URLSearchParams();
     if (ratingMin.value) filters.set('ratingMin', ratingMin.value);
@@ -116,6 +135,7 @@ export function initCatalogFilters(page: HTMLElement, query: string, initial: UR
 
   let optionsController: AbortController | undefined;
   let applyTimer: ReturnType<typeof setTimeout> | undefined;
+  let lastApplied = readFilters().toString();
 
   function showOptions(list: HTMLElement, name: string, values: string[], filters: URLSearchParams): void {
     list.querySelector('[role="status"]')?.remove();
@@ -172,7 +192,7 @@ export function initCatalogFilters(page: HTMLElement, query: string, initial: UR
         if (!hasNewSellers || data.sellers.length < 30) break;
       }
       if (!page.isConnected || signal.aborted) return;
-      showOptions(sellers, 'seller', found.map((item) => item.name), filters);
+      showOptions(sellers, 'seller', found.map((item) => item.name), readFilters());
       updateSellers();
     } catch {
       if (page.isConnected && !signal.aborted) showOptionsMessage(sellers, 'Не удалось загрузить продавцов');
@@ -182,6 +202,7 @@ export function initCatalogFilters(page: HTMLElement, query: string, initial: UR
   };
 
   const refreshOptions = (filters: URLSearchParams): void => {
+    // Новые варианты не должны заменять выбор из более позднего действия пользователя.
     optionsController?.abort();
     optionsController = new AbortController();
     const { signal } = optionsController;
@@ -189,7 +210,7 @@ export function initCatalogFilters(page: HTMLElement, query: string, initial: UR
     sellers.setAttribute('aria-busy', 'true');
     void getCategories(query, filters, signal).then((categories) => {
       if (!page.isConnected || signal.aborted) return;
-      showOptions(categoryList, 'category', categories.map((item) => item.category), filters);
+      showOptions(categoryList, 'category', categories.map((item) => item.category), readFilters());
       updateCategories();
     }).catch(() => {
       if (page.isConnected && !signal.aborted) showOptionsMessage(categoryList, 'Не удалось загрузить категории');
@@ -199,15 +220,23 @@ export function initCatalogFilters(page: HTMLElement, query: string, initial: UR
     void loadSellers(filters, signal);
   };
 
-  const applyFilters = (): void => {
+  const applyFilters = (commit = true): void => {
     clearTimeout(applyTimer);
     optionsController?.abort();
     categoryList.setAttribute('aria-busy', 'false');
     sellers.setAttribute('aria-busy', 'false');
-    if (!page.isConnected || !validate() || !updateRating() || !form.reportValidity()) return;
+    if (!page.isConnected) return;
+    if (commit) {
+      commitGroup([min, max], validate, error);
+      commitGroup([ratingMin, ratingMax], updateRating, ratingError);
+    } else if (!validate() || !updateRating()) return;
+    if (!form.reportValidity()) return;
     const filters = readFilters();
+    numericFields.forEach((field) => confirmed.set(field, field.value));
     updateCategories();
     updateSellers();
+    if (filters.toString() === lastApplied) return;
+    lastApplied = filters.toString();
     onApply(filters);
     refreshOptions(filters);
   };
@@ -223,8 +252,9 @@ export function initCatalogFilters(page: HTMLElement, query: string, initial: UR
     categoryList.setAttribute('aria-busy', 'false');
     sellers.setAttribute('aria-busy', 'false');
     if (event.target.type === 'checkbox') applyFilters();
-    else applyTimer = setTimeout(applyFilters, 400);
+    else applyTimer = setTimeout(() => applyFilters(false), 400);
   });
+  numericFields.forEach((field) => field.addEventListener('blur', () => applyFilters()));
   form.addEventListener('reset', () => {
     clearTimeout(applyTimer);
     optionsController?.abort();
@@ -233,6 +263,7 @@ export function initCatalogFilters(page: HTMLElement, query: string, initial: UR
       max.value = '';
       ratingMin.value = '';
       ratingMax.value = '';
+      numericFields.forEach((field) => confirmed.set(field, ''));
       form.querySelectorAll<HTMLInputElement>('input[name=category], input[name=seller]').forEach((input) => {
         input.checked = false;
       });
@@ -250,9 +281,11 @@ export function initCatalogFilters(page: HTMLElement, query: string, initial: UR
   });
   if (page.parentElement) removal.observe(page.parentElement, { childList: true });
 
-  return (minPrice: number, maxPrice: number) => {
-    if (!Number.isFinite(minPrice) || !Number.isFinite(maxPrice) || minPrice < 0 || maxPrice < minPrice) return;
-    min.placeholder = String(Math.floor(minPrice));
-    max.placeholder = String(Math.ceil(maxPrice));
+  return (minPrice: number | null, maxPrice: number | null) => {
+    priceBounds = minPrice !== null && maxPrice !== null && Number.isFinite(minPrice) && Number.isFinite(maxPrice)
+      && minPrice >= 0 && maxPrice >= minPrice ? [minPrice, maxPrice] : null;
+    min.placeholder = priceBounds ? String(Math.floor(minPrice! * 100) / 100) : 'От';
+    max.placeholder = priceBounds ? String(Math.ceil(maxPrice! * 100) / 100) : 'До';
+    validate();
   };
 }

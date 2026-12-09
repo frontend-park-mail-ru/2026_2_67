@@ -411,7 +411,9 @@ a:focus-visible, button:focus-visible {
   list-style: none;
 }
 .site-header__suggestion {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: 10px;
   width: 100%;
   min-height: 44px;
   padding: 8px 4px;
@@ -422,6 +424,11 @@ a:focus-visible, button:focus-visible {
   text-align: left;
   overflow-wrap: anywhere;
 }
+.site-header__suggestion-picture { flex: none; width: 40px; height: 40px; border-radius: 8px; overflow: hidden; background: var(--vm-subtle); }
+.site-header__suggestion-picture img { width: 100%; height: 100%; object-fit: cover; }
+.site-header__suggestion-copy { display: grid; min-width: 0; }
+.site-header__suggestion-copy > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.site-header__suggestion-copy small { overflow: hidden; color: var(--vm-muted); text-overflow: ellipsis; white-space: nowrap; }
 .site-header__suggestion:hover,
 .site-header__suggestion:focus-visible {
   background: var(--vm-hover);
@@ -967,6 +974,14 @@ a:focus-visible, button:focus-visible {
 .catalog-page__message button:hover {
   background: var(--vm-hover);
 }
+.catalog-page__empty { grid-column: 1 / -1; display: grid; justify-items: center; align-content: center; min-height: 260px; padding: 32px 16px; text-align: center; }
+.catalog-page__empty h2 { max-width: 100%; margin: 0; color: var(--vm-text); font-size: 24px; overflow-wrap: anywhere; }
+.catalog-page__empty p { margin: 12px 0 24px; color: var(--vm-muted); }
+.catalog-page__empty-action { display: inline-grid; place-items: center; min-height: 44px; padding: 10px 24px; border: 0; border-radius: var(--button-radius); background: var(--vm-dark); color: var(--vm-bg); text-decoration: none; cursor: pointer; }
+.catalog-page__empty-action:hover { background: var(--vm-muted); }
+.catalog-page__empty-action:focus-visible { outline: 2px solid var(--vm-dark); outline-offset: 3px; }
+.catalog-page__popular { margin-top: 40px; }
+.catalog-page__popular h2 { margin: 0 0 20px; color: var(--vm-text); font-size: 24px; }
 .product-card {
   display: flex;
   flex-direction: column;

@@ -282,11 +282,11 @@ export async function renderOrdersPage(app: HTMLElement): Promise<void> {
       loading.textContent = '';
       more.textContent = 'Показать ещё';
       more.hidden = !hasMore;
-    } catch (error) {
+    } catch {
       if (!list.isConnected || requestGeneration !== generation || requestController.signal.aborted) return;
       failed = true;
       loading.className = 'orders-page__loading orders-page__error';
-      loading.textContent = error instanceof Error ? error.message : 'Не удалось загрузить заказы';
+      loading.textContent = 'Не удалось загрузить заказы. Попробуйте снова';
       more.textContent = 'Попробовать снова';
       more.hidden = false;
     } finally {

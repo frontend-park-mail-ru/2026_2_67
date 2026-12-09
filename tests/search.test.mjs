@@ -57,6 +57,26 @@ function input(value) {
   return field;
 }
 
+test('suggestions show distinct sellers and reserve image slots', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  productResponse = (path) => Response.json(path.includes('/products/search')
+    ? { products: [
+      { id: 1, name: 'Куриное мясо', pictureUrl: '/one.jpg', sellerName: 'Первый' },
+      { id: 2, name: 'Куриное мясо', pictureUrl: '', sellerName: 'Второй' },
+    ] }
+    : path.includes('/categories/search') ? { categories: [{ id: 3, category: 'Курица', pictureUrl: '/cat.jpg' }] }
+      : { sellers: [{ id: 4, name: 'Продавец', avatarUrl: '/seller.jpg' }] });
+  input('куриное');
+  t.mock.timers.tick(400);
+  await tick();
+  const links = app.querySelectorAll('[aria-labelledby="search-products-title"] .site-header__suggestion');
+  assert.equal(links.length, 2);
+  assert.match(links[0].textContent, /Первый/);
+  assert.match(links[1].textContent, /Второй/);
+  assert.equal(links[0].querySelector('img')?.getAttribute('src'), '/one.jpg');
+  assert.ok(links[1].querySelector('.site-header__suggestion-picture'));
+});
+
 test('debounce, minimum length, errors and retry with cached categories', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   input('т');
@@ -190,10 +210,39 @@ test('catalog sends query with category, cursor and retry, without local filteri
   renderCatalogPage(app);
   await tick();
   productResponse = () => Response.json({ products: [], nextCursor: '' });
+  const requestsBeforeRetry = requests.length;
   app.querySelector('[data-retry-products]').click();
   await tick();
-  assert.equal(new URL(requests.at(-1).path, window.location.origin).searchParams.get('query'), 'телефон');
-  assert.match(app.querySelector('.catalog-page__grid').textContent, /По вашему запросу ничего не найдено/);
+  assert.ok(requests.slice(requestsBeforeRetry).some(({ path }) =>
+    new URL(path, window.location.origin).searchParams.get('query') === 'телефон'));
+  assert.match(app.querySelector('.catalog-page__grid').textContent, /По запросу „телефон“ ничего не нашли/);
+});
+
+test('empty search shows separate purchasable popular cards without changing result count', async () => {
+  window.history.replaceState({}, '', '/?query=missing');
+  productResponse = (path) => Response.json({ products: path.includes('sortBy=buy-count')
+    ? [{ id: 8, name: 'Популярный', pictureUrls: [], priceResult: 100, availableCount: 2, rating: 0, reviewsCount: 0 },
+      { id: 9, name: 'Недоступный', pictureUrls: [], priceResult: 100, availableCount: 0, rating: 0, reviewsCount: 0 }]
+    : [], nextCursor: '' });
+  renderCatalogPage(app);
+  await tick();
+  assert.equal(app.querySelectorAll('.catalog-page__popular [data-product-card]').length, 1);
+  assert.match(app.querySelector('.catalog-page__popular').textContent, /Популярный/);
+  assert.match(app.querySelector('[data-product-count]').textContent, /0/);
+  assert.equal(requests.filter(({ path }) => path.includes('sortBy=buy-count')).length, 1);
+});
+
+test('empty-search title safely shortens a long query and keeps the full input', async () => {
+  const query = '<img src=x onerror=alert(1)>' + 'x'.repeat(80);
+  window.history.replaceState({}, '', `/?${new URLSearchParams({ query })}`);
+  productResponse = () => Response.json({ products: [], nextCursor: '' });
+  renderCatalogPage(app);
+  await tick();
+  const title = app.querySelector('.catalog-page__empty h2');
+  assert.match(title.textContent, /^По запросу „<img/);
+  assert.ok(title.textContent.length < query.length);
+  assert.equal(title.querySelector('img'), null);
+  assert.equal(app.querySelector('input[name="query"]').value, query);
 });
 
 test('catalog observer appends once, deduplicates ids and stops at a repeated cursor', async () => {

@@ -169,8 +169,8 @@ export function renderCatalogPage(app: HTMLElement, sortBy = 'new'): void {
   let appliedFilters = new URLSearchParams();
   for (const key of advancedCatalog ? ['priceMin', 'priceMax'] : []) {
     const value = searchParams.get(key);
-    if (value && /^\d+(?:\.\d+)?(?:e[+-]?\d+)?$/i.test(value)
-      && Number.isFinite(Number(value)) && Number.isInteger(Number(value))) appliedFilters.set(key, value);
+    if (value && /^\d+(?:\.\d{1,2})?$/.test(value)
+      && Number.isSafeInteger(Math.round(Number(value) * 100))) appliedFilters.set(key, value);
   }
   if (appliedFilters.has('priceMin') && appliedFilters.has('priceMax')
     && Number(appliedFilters.get('priceMin')) > Number(appliedFilters.get('priceMax'))) {
@@ -214,6 +214,7 @@ export function renderCatalogPage(app: HTMLElement, sortBy = 'new'): void {
     void requestProducts();
   }) : null;
   async function updatePriceRange(filters: URLSearchParams): Promise<void> {
+    // Запрашиваем всю выборку без цены: границы не должны сужаться самим ценовым фильтром.
     const params = new URLSearchParams({ limit: '1' });
     for (const key of ['category', 'seller', 'ratingMin', 'ratingMax']) {
       filters.getAll(key).forEach((value) => params.append(key, value));
@@ -222,6 +223,9 @@ export function renderCatalogPage(app: HTMLElement, sortBy = 'new'): void {
     if (priceRangeKey === params.toString()) return;
     priceRangeKey = params.toString();
     priceRangeController?.abort();
+    setPriceRange?.(null, null);
+    minPriceForFilters = null;
+    maxPriceForFilters = null;
     priceRangeController = new AbortController();
     const { signal } = priceRangeController;
     try {
@@ -230,7 +234,10 @@ export function renderCatalogPage(app: HTMLElement, sortBy = 'new'): void {
       const data: unknown = await response.json();
       if (!signal.aborted && page.isConnected && typeof data === 'object' && data !== null && 'priceResultMin' in data
         && typeof data.priceResultMin === 'number' && 'priceResultMax' in data
-        && typeof data.priceResultMax === 'number') {
+        && typeof data.priceResultMax === 'number' && Number.isFinite(data.priceResultMin)
+        && Number.isFinite(data.priceResultMax) && data.priceResultMin >= 0
+        && data.priceResultMax >= data.priceResultMin && 'products' in data
+        && Array.isArray(data.products) && data.products.length > 0) {
         setPriceRange?.(data.priceResultMin, data.priceResultMax);
         minPriceForFilters = data.priceResultMin;
         maxPriceForFilters = data.priceResultMax;
@@ -246,6 +253,15 @@ export function renderCatalogPage(app: HTMLElement, sortBy = 'new'): void {
   let isLoading = false;
   let failed = false;
   let searchHasProducts: boolean | undefined;
+  let popularController: AbortController | undefined;
+  let popularProducts: ProductCard[] = [];
+  let popularLoaded = false;
+  const popular = document.createElement('section');
+  popular.className = 'catalog-page__popular';
+  popular.hidden = true;
+  popular.innerHTML = '<h2>Популярные товары</h2><div class="catalog-page__grid"></div>';
+  grid.after(popular);
+  const popularGrid = requireHTMLElement(popular, '.catalog-page__grid');
   const countWords: Record<string, string> = { one: 'товар', few: 'товара', many: 'товаров', other: 'товаров' };
   const plurals = new Intl.PluralRules('ru-RU');
   function updateProductCount(): void {
@@ -266,6 +282,7 @@ export function renderCatalogPage(app: HTMLElement, sortBy = 'new'): void {
       observer?.disconnect();
       requestController?.abort();
       priceRangeController?.abort();
+      popularController?.abort();
       headerObserver?.disconnect();
       removalObserver.disconnect();
     }
@@ -293,6 +310,11 @@ export function renderCatalogPage(app: HTMLElement, sortBy = 'new'): void {
       const card = cards[index];
       if (card) updateProductControls(card, product);
     }
+    popularProducts.forEach((product, index) => {
+      if (changedProductId !== null && product.id !== changedProductId) return;
+      const card = popularGrid.querySelectorAll('[data-product-card]')[index];
+      if (card) updateProductControls(card, product);
+    });
   }
 
   function updateProductControls(card: Element, product: ProductCard): void {
@@ -331,29 +353,36 @@ export function renderCatalogPage(app: HTMLElement, sortBy = 'new'): void {
     }
 
     if (products.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'catalog-page__empty';
+      empty.setAttribute('role', 'status');
+      const title = document.createElement('h2');
       const message = document.createElement('p');
-      message.className = 'catalog-page__message';
-      message.setAttribute('role', 'status');
       if (query && searchHasProducts === false) {
-        message.textContent = `По вашему запросу ничего не найдено: «${query}» — попробуйте изменить поисковый запрос`;
+        title.textContent = `По запросу „${query.length > 50 ? `${query.slice(0, 49)}…` : query}“ ничего не нашли`;
+        message.textContent = 'Проверьте написание или попробуйте другой запрос';
       } else if (advancedCatalog) {
-        message.textContent = 'Ничего не найдено — попробуйте изменить фильтры';
+        title.textContent = 'Товары не найдены';
+        message.textContent = 'Измените параметры или сбросьте фильтры';
       } else {
-        message.textContent = 'Товары пока не добавлены';
+        title.textContent = 'Товары пока не добавлены';
       }
-      grid.replaceChildren(message);
+      empty.append(title);
+      if (message.textContent) empty.append(message);
+      grid.replaceChildren(empty);
       if (query && searchHasProducts === false) {
         const home = document.createElement('a');
         home.href = '/';
-        home.textContent = 'Перейти на главную';
-        grid.append(home);
+        home.textContent = 'На главную';
+        home.className = 'catalog-page__empty-action';
+        empty.append(home);
       } else if (appliedFilters.size) {
         const reset = document.createElement('button');
         reset.type = 'button';
-        reset.className = 'catalog-page__reset';
+        reset.className = 'catalog-page__empty-action';
         reset.textContent = 'Сбросить фильтры';
         reset.addEventListener('click', () => page.querySelector<HTMLFormElement>('[data-catalog-filters]')?.reset());
-        grid.append(reset);
+        empty.append(reset);
       }
       return;
     }
@@ -383,6 +412,8 @@ export function renderCatalogPage(app: HTMLElement, sortBy = 'new'): void {
     }
     if (signal.aborted || !page.isConnected) return;
     const emptySearch = searchHasProducts === false;
+    if (emptySearch && products.length === 0) void loadPopular();
+    else { popularController?.abort(); popular.hidden = true; }
     const filters = page.querySelector<HTMLElement>('.catalog-page__filters');
     if (filters) filters.hidden = emptySearch;
     page.querySelector('.catalog-page__layout')?.classList.toggle('catalog-page__layout--category', !emptySearch && advancedCatalog);
@@ -391,9 +422,34 @@ export function renderCatalogPage(app: HTMLElement, sortBy = 'new'): void {
     if (!products.length) showProducts();
   }
 
+  async function loadPopular(): Promise<void> {
+    // Подборка независима от поиска; повторные пустые ответы не создают дублирующих запросов.
+    if (popularLoaded) { popular.hidden = popularProducts.length === 0; return; }
+    if (popularController && !popularController.signal.aborted) return;
+    popularController = new AbortController();
+    const { signal } = popularController;
+    popular.hidden = true;
+    try {
+      const response = await authorizedFetch('/products?sortBy=buy-count&limit=10', { signal });
+      if (!response.ok) return;
+      const data: unknown = await response.json();
+      if (signal.aborted || !page.isConnected || typeof data !== 'object' || data === null
+        || !('products' in data) || !Array.isArray(data.products)) return;
+      popularProducts = data.products.map((item: ApiProduct) => mapApiProduct(item))
+        .filter((item: ProductCard) => item.availableCount === undefined || item.availableCount > 0);
+      popularLoaded = true;
+      if (!popularProducts.length) return;
+      renderProducts(popularGrid, popularProducts, cart.getProductQuantity, cart.isIncreaseDisabled, getStockWarning, cart.canUseCart());
+      popular.hidden = false;
+    } catch { /* Ошибка подборки не меняет состояние основной выдачи. */ }
+    finally { if (popularController?.signal === signal) popularController = undefined; }
+  }
+
   function acceptProducts(loadedProducts: ProductCard[], cursor: string, minPrice: number | null, maxPrice: number | null): void {
     loadedUrl = window.location.href;
-    if (!initialFilters && minPrice !== null && maxPrice !== null && maxPriceForFilters === null) {
+    // Ответ с ценовым фильтром не является границей всей подходящей выборки.
+    if (!priceRangeKey && !appliedFilters.has('priceMin') && !appliedFilters.has('priceMax')
+      && minPrice !== null && maxPrice !== null && maxPriceForFilters === null) {
       minPriceForFilters = minPrice;
       maxPriceForFilters = maxPrice;
       setPriceRange?.(minPrice, maxPrice);
