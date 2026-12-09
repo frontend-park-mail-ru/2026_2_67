@@ -35,6 +35,32 @@ await loadTemplates();
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 test.beforeEach(() => { window.history.replaceState({}, '', '/?category=Books'); productMax = 1980; });
 
+test('mobile filter panel discards drafts without requests and applies the same form', async () => {
+  window.matchMedia = () => ({ matches: true });
+  try {
+    renderCatalogPage(app);
+    await tick();
+    const form = app.querySelector('[data-catalog-filters]');
+    const option = form.querySelector('input[name="category"]:not(:checked)');
+    assert.ok(option);
+    const before = requests.length;
+    app.querySelector('[data-mobile-filters]').click();
+    option.click();
+    app.querySelector('[data-close-filters]').click();
+    assert.equal(option.checked, false);
+    assert.equal(requests.length, before);
+    app.querySelector('[data-mobile-filters]').click();
+    option.click();
+    form.requestSubmit();
+    await tick();
+    assert.equal(app.querySelector('[data-mobile-filters]').getAttribute('aria-expanded'), 'false');
+    assert.equal(new URL(window.location.href).searchParams.getAll('category').includes(option.value), true);
+    assert.ok(requests.length > before);
+  } finally {
+    delete window.matchMedia;
+  }
+});
+
 test('home catalog has no filters or category sorting', async () => {
   window.history.replaceState({}, '', '/?priceMin=100000&priceMax=200000');
   renderCatalogPage(app);

@@ -275,7 +275,10 @@
   .product-bar__cart .product-card__in-cart { display: none; }
   .product-bar__item { gap: 4px; }
   .product-bar__item img { width: 28px; height: 28px; }
-  .product-bar__seller { max-width: 16vw; }
+  .product-bar__seller { max-width: 100%; }
+  .product-bar__description > * { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  .product-review__header { align-items: flex-start; gap: 8px; }
+  .product-review time { white-space: nowrap; }
   .product-bar__description small { white-space: normal; }
 }
 @media (prefers-reduced-motion: reduce) {

@@ -124,6 +124,7 @@ function orderView(order: Order) {
     createdDate: dateFormatter.format(new Date(order.createdAt)),
     updatedDate: dateFormatter.format(new Date(order.updatedAt)),
     formattedTotal: formatMoney(order.totalPrice),
+    summaryProducts: order.products.slice(0, 2).map((product) => product.name).join(', '),
     pickupPoint: {
       ...order.pickupPoint,
       workingHours: `${order.pickupPoint.startTime.slice(0, 5)}–${order.pickupPoint.endTime.slice(0, 5)}`,
@@ -227,6 +228,15 @@ export async function renderOrdersPage(app: HTMLElement): Promise<void> {
   let generation = 0;
   let controller: AbortController | null = null;
   const seenIds = new Set<number>();
+  list.addEventListener('click', (event) => {
+    if (!(event.target instanceof Element)) return;
+    const button = event.target.closest<HTMLButtonElement>('[data-order-expand]');
+    const order = button?.closest<HTMLElement>('.orders-page__order');
+    if (!button || !order) return;
+    const expanded = order.classList.toggle('orders-page__order--expanded');
+    button.setAttribute('aria-expanded', String(expanded));
+    button.textContent = expanded ? 'Свернуть заказ' : 'Подробнее о заказе';
+  });
   const seenCursors = new Set<string>();
   const observer = typeof IntersectionObserver === 'undefined' ? null : new IntersectionObserver((entries) => {
     if (!list.isConnected) { observer?.disconnect(); return; }

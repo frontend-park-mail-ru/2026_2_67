@@ -1,4 +1,10 @@
 /** Подключает снег один раз на всю вкладку, включая переходы между страницами. */
+let setWinterMode: (() => void) | null = null;
+
+export function toggleWinterMode(): void {
+  setWinterMode?.();
+}
+
 export function initWinterMode(): void {
   const storageKey = 'vibemarket-winter-mode';
   let enabled = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -25,20 +31,17 @@ export function initWinterMode(): void {
     snow.append(flake);
   }
 
-  const toggle = document.createElement('button');
-  toggle.type = 'button';
-  toggle.className = 'winter-toggle';
-  toggle.textContent = '❄';
-
   function update(): void {
-    snow.hidden = !enabled;
-    toggle.setAttribute('aria-pressed', String(enabled));
-    const label = enabled ? 'Выключить зимний режим' : 'Включить зимний режим';
-    toggle.setAttribute('aria-label', label);
-    toggle.title = label;
+    snow.classList.toggle('winter-snow--off', !enabled);
+    snow.classList.toggle('winter-snow--paused', document.hidden);
+    document.querySelectorAll<HTMLElement>('[data-winter-toggle]').forEach((toggle) => {
+      toggle.setAttribute('aria-pressed', String(enabled));
+      toggle.setAttribute('aria-label', enabled ? 'Выключить снегопад' : 'Включить снегопад');
+      if (toggle instanceof HTMLInputElement) toggle.checked = enabled;
+    });
   }
 
-  toggle.addEventListener('click', () => {
+  setWinterMode = () => {
     enabled = !enabled;
     update();
     try {
@@ -46,26 +49,14 @@ export function initWinterMode(): void {
     } catch {
       // Выбор сохраняется в текущей вкладке.
     }
-  });
+  };
 
   update();
-  document.body.append(snow, toggle);
-
-  const mobileScreen = window.matchMedia('(max-width: 900px)');
-  function placeToggle(): void {
-    const navigation = document.querySelector('.site-header__nav');
-    if (mobileScreen.matches && navigation) {
-      navigation.append(toggle);
-    } else {
-      document.body.append(toggle);
-    }
-  }
-
-  mobileScreen.addEventListener('change', placeToggle);
+  document.addEventListener('visibilitychange', update);
+  document.body.append(snow);
   const app = document.getElementById('app');
   if (app) {
-    const observer = new MutationObserver(placeToggle);
+    const observer = new MutationObserver(update);
     observer.observe(app, { childList: true });
   }
-  placeToggle();
 }

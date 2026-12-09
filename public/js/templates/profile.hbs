@@ -7,17 +7,16 @@
         <nav class="profile-page__menu" aria-label="Разделы личного кабинета">
           <button class="profile-page__menu-item profile-page__menu-item--current" type="button" aria-current="page">Профиль</button>
           <a class="profile-page__menu-item" href="/orders" data-page="orders">Заказы</a>
-          <button class="profile-page__menu-item" type="button" disabled>Купленные товары</button>
-          <button class="profile-page__menu-item" type="button" {{#if user}}data-action="logout"{{else}}disabled title="Для выхода нужно войти в аккаунт"{{/if}}>Выход</button>
         </nav>
       </aside>
       <section class="profile-page__information" aria-labelledby="personal-info-title">
         <div class="profile-page__card">
           <h2 id="personal-info-title">Личная информация</h2>
           <div class="profile-page__summary">
-            <div class="profile-page__avatar{{#if avatarUrl}} profile-page__avatar--uploaded{{/if}}" aria-hidden="true"><img src="{{#if avatarUrl}}{{avatarUrl}}{{else}}/images/profile-avatar-placeholder.png{{/if}}" alt="" /></div>
+            <div class="profile-page__avatar-group"><div class="profile-page__avatar{{#if avatarUrl}} profile-page__avatar--uploaded{{/if}}" aria-hidden="true"><img src="{{#if avatarUrl}}{{avatarUrl}}{{else}}/images/profile-avatar-placeholder.png{{/if}}" alt="" /></div><button class="profile-page__text-action profile-page__photo-action" type="button" data-open-photo-editor aria-haspopup="dialog">Изменить фото</button></div>
             <div class="profile-page__details">
               <p class="profile-page__name">{{#if fullName}}{{fullName}}{{else}}Заполните информацию о себе{{/if}}</p>
+              <button class="profile-page__text-action" type="button" data-open-profile-editor aria-haspopup="dialog">Изменить данные</button>
               <dl class="profile-page__facts">
                 <div>
                   <dt>Дата рождения</dt>
@@ -35,10 +34,6 @@
                 </div>
                 --}}
               </dl>
-            </div>
-            <div class="profile-page__actions">
-              <button class="profile-page__text-action profile-page__photo-action" type="button" data-open-photo-editor aria-haspopup="dialog">Изменить фото</button>
-              <button class="profile-page__text-action" type="button" data-open-profile-editor aria-haspopup="dialog">Изменить</button>
             </div>
           </div>
           <section class="profile-page__account" aria-labelledby="account-title">
@@ -64,6 +59,12 @@
             <h3 id="security-title">Безопасность</h3>
             <button class="profile-page__text-action" type="button" data-open-password-editor aria-haspopup="dialog">Поменять пароль</button>
           </section>
+          <section class="profile-page__preferences" aria-labelledby="profile-preferences-title">
+            <h3 id="profile-preferences-title">Настройки интерфейса</h3>
+            <label class="profile-page__setting"><span>Тёмная тема</span><input type="checkbox" data-theme-toggle aria-label="Тёмная тема" /><span class="profile-page__switch" aria-hidden="true"></span></label>
+            <label class="profile-page__setting"><span>Снегопад</span><input type="checkbox" data-winter-toggle aria-label="Снегопад" /><span class="profile-page__switch" aria-hidden="true"></span></label>
+          </section>
+          <div class="profile-page__bottom-actions"><button class="profile-page__text-action" type="button" data-action="logout">Выйти из аккаунта</button><a href="mailto:vibemarket.support@mail.ru">Написать в поддержку</a></div>
         </div>
       </section>
     </div>

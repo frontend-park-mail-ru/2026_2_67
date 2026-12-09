@@ -122,6 +122,25 @@ test('loads the next cursor through IntersectionObserver and appends orders', as
   assert.match(app.textContent, /Заказ №2/);
 });
 
+test('orders expand independently and remain expanded after the next page', async () => {
+  let page = 0;
+  responseForRequest = () => Response.json(page++ === 0
+    ? { orders: [order(1), order(2)], nextCursor: 'next' }
+    : { orders: [order(3)], nextCursor: '' });
+  await renderOrdersPage(app);
+  const first = app.querySelector('#order-1').closest('.orders-page__order');
+  const second = app.querySelector('#order-2').closest('.orders-page__order');
+  first.querySelector('[data-order-expand]').click();
+  second.querySelector('[data-order-expand]').click();
+  assert.equal(first.querySelector('[data-order-expand]').getAttribute('aria-expanded'), 'true');
+  second.querySelector('[data-order-expand]').click();
+  assert.equal(second.querySelector('[data-order-expand]').getAttribute('aria-expanded'), 'false');
+  observerInstance.trigger();
+  await tick();
+  assert.equal(first.querySelector('[data-order-expand]').getAttribute('aria-expanded'), 'true');
+  assert.ok(app.querySelector('#order-3'));
+});
+
 test('filters use named selects and reset the list and cursor', async () => {
   let page = 0;
   responseForRequest = (url) => {

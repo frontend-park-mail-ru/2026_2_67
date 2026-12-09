@@ -546,6 +546,7 @@
   border-radius: var(--button-radius);
   text-align: center;
   overflow-wrap: anywhere;
+  white-space: nowrap;
   text-decoration: none;
 }
 .cart-login-dialog .profile-edit-dialog__footer a:hover {
@@ -555,4 +556,5 @@
   .cart-login-dialog .profile-edit-dialog__footer {
     flex-direction: column;
   }
+  .cart-login-dialog .profile-edit-dialog__footer a { width: 100%; }
 }

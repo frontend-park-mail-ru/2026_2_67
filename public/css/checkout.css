@@ -109,6 +109,10 @@
   opacity: 0.6;
 }
 
+@media (max-width: 700px) {
+  .checkout-page__pickup-button { width: 100%; margin-left: 0; }
+}
+
 .checkout-page__pickup-map {
   position: relative;
   z-index: 0;

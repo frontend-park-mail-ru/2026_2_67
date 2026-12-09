@@ -200,9 +200,12 @@ test('catalog sends query with category, cursor and retry, without local filteri
   renderCatalogPage(app);
   await tick();
   assert.equal(app.querySelectorAll('[data-product-card]').length, 1);
+  const beforeNextPage = requests.length;
   app.querySelector('.catalog-page__load-more').click();
   await tick();
-  const params = new URL(requests.at(-1).path, window.location.origin).searchParams;
+  const nextPageRequest = requests.slice(beforeNextPage).find(({ path }) => path.includes('/products?') && path.includes('cursor=next'));
+  assert.ok(nextPageRequest, JSON.stringify(requests.slice(beforeNextPage)));
+  const params = new URL(nextPageRequest.path, window.location.origin).searchParams;
   assert.equal(params.get('query'), 'телефон');
   assert.equal(params.get('category'), 'Электроника');
   assert.equal(params.get('cursor'), 'next');
@@ -230,6 +233,28 @@ test('empty search shows separate purchasable popular cards without changing res
   assert.match(app.querySelector('.catalog-page__popular').textContent, /Популярный/);
   assert.match(app.querySelector('[data-product-count]').textContent, /0/);
   assert.equal(requests.filter(({ path }) => path.includes('sortBy=buy-count')).length, 1);
+});
+
+test('popular products paginate independently without duplicate requests or cards', async () => {
+  window.history.replaceState({}, '', '/?query=missing');
+  const item = (id) => ({ id, name: `Товар ${id}`, pictureUrls: [], priceResult: 100, availableCount: 2, rating: 0, reviewsCount: 0 });
+  productResponse = (path) => Response.json(path.includes('sortBy=buy-count')
+    ? path.includes('cursor=next') ? { products: [item(1), item(2)], nextCursor: '' }
+      : { products: [item(1)], nextCursor: 'next' }
+    : { products: [], nextCursor: '' });
+  renderCatalogPage(app);
+  await tick();
+  const before = requests.filter(({ path }) => path.includes('sortBy=buy-count')).length;
+  const more = app.querySelector('[data-popular-more]');
+  more.click();
+  more.click();
+  await tick();
+  const popularRequests = requests.filter(({ path }) => path.includes('sortBy=buy-count'));
+  assert.equal(popularRequests.length, before + 1);
+  assert.equal(new URL(popularRequests.at(-1).path, window.location.origin).searchParams.get('cursor'), 'next');
+  assert.equal(app.querySelectorAll('.catalog-page__popular [data-product-card]').length, 2);
+  assert.equal(more.hidden, true);
+  assert.match(app.querySelector('[data-product-count]').textContent, /0/);
 });
 
 test('empty-search title safely shortens a long query and keeps the full input', async () => {

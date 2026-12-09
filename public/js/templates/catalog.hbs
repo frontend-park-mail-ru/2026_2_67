@@ -14,9 +14,12 @@
           <p class="catalog-page__count" data-product-count role="status">Загрузка товаров…</p>
         {{/if}}
       </div>
+      {{#if advancedCatalog}}<div class="catalog-page__mobile-tools"><button type="button" data-mobile-filters aria-controls="catalog-filters" aria-expanded="false">Фильтры <span data-filter-count></span></button><button type="button" data-mobile-sort>Сортировка</button></div><div class="catalog-page__active-filters" data-active-filters aria-label="Активные фильтры"></div>{{/if}}
       <div class="catalog-page__layout{{#if advancedCatalog}} catalog-page__layout--category{{/if}}">
         {{#if advancedCatalog}}
-        <aside class="catalog-page__filters" aria-label="Фильтры товаров">
+        <div class="catalog-page__filter-backdrop" data-filter-backdrop hidden></div>
+        <aside class="catalog-page__filters" id="catalog-filters" aria-label="Фильтры товаров">
+          <div class="catalog-page__filter-heading"><h2>Фильтры</h2><button type="button" data-close-filters aria-label="Закрыть фильтры">×</button></div>
           <form data-catalog-filters>
             <fieldset>
               <legend>Цена, ₽</legend>

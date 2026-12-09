@@ -166,6 +166,34 @@ export function renderCatalogPage(app: HTMLElement, sortBy = 'new'): void {
   const searchForm = requireHTMLElement(page, '[data-catalog-search]');
   const searchInput = requireInput(searchForm, 'input[name="query"]');
   searchInput.value = query;
+  const filterPanel = page.querySelector<HTMLElement>('.catalog-page__filters');
+  const filterForm = page.querySelector<HTMLFormElement>('[data-catalog-filters]');
+  const filterBackdrop = page.querySelector<HTMLElement>('[data-filter-backdrop]');
+  const mobileFilterButton = page.querySelector<HTMLButtonElement>('[data-mobile-filters]');
+  const activeFilters = page.querySelector<HTMLElement>('[data-active-filters]');
+  const isMobile = (): boolean => window.matchMedia?.('(max-width: 780px)').matches ?? window.innerWidth <= 780;
+  function closeMobileFilters(applied: boolean): void {
+    if (!filterPanel?.classList.contains('catalog-page__filters--open')) return;
+    if (!applied) filterForm?.dispatchEvent(new window.Event('catalog:discard'));
+    filterPanel.classList.remove('catalog-page__filters--open');
+    if (filterBackdrop) filterBackdrop.hidden = true;
+    mobileFilterButton?.setAttribute('aria-expanded', 'false');
+    mobileFilterButton?.focus({ preventScroll: true });
+  }
+  mobileFilterButton?.addEventListener('click', () => {
+    if (filterPanel?.classList.contains('catalog-page__filters--open')) { closeMobileFilters(false); return; }
+    filterPanel?.classList.add('catalog-page__filters--open');
+    if (filterBackdrop) filterBackdrop.hidden = false;
+    mobileFilterButton.setAttribute('aria-expanded', 'true');
+    filterPanel?.querySelector<HTMLElement>('[data-close-filters]')?.focus();
+  });
+  filterPanel?.querySelector('[data-close-filters]')?.addEventListener('click', () => closeMobileFilters(false));
+  filterBackdrop?.addEventListener('click', () => closeMobileFilters(false));
+  filterPanel?.addEventListener('keydown', (event) => { if (event.key === 'Escape') closeMobileFilters(false); });
+  page.querySelector('[data-mobile-sort]')?.addEventListener('click', () => {
+    const sortControl = page.querySelector<HTMLDetailsElement>('.catalog-page__sort');
+    if (sortControl) { sortControl.open = !sortControl.open; sortControl.querySelector<HTMLElement>('summary')?.focus(); }
+  });
   let appliedFilters = new URLSearchParams();
   for (const key of advancedCatalog ? ['priceMin', 'priceMax'] : []) {
     const value = searchParams.get(key);
@@ -199,10 +227,35 @@ export function renderCatalogPage(app: HTMLElement, sortBy = 'new'): void {
     if (advancedCatalog && sortBy !== 'new') url.searchParams.set('sortBy', sortBy);
     if (url.href !== window.location.href) window.history.pushState({}, '', url);
   }
+  function updateActiveFilters(): void {
+    if (!activeFilters) return;
+    activeFilters.replaceChildren();
+    let count = 0;
+    appliedFilters.forEach((value, key) => {
+      count += 1;
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.textContent = `${key === 'category' ? 'Категория' : key === 'seller' ? 'Продавец' : key.startsWith('price') ? 'Цена' : 'Рейтинг'}: ${value} ×`;
+      chip.setAttribute('aria-label', `Удалить фильтр ${value}`);
+      chip.addEventListener('click', () => {
+        if (!filterForm) return;
+        const input = [...filterForm.querySelectorAll<HTMLInputElement>('input')].find((item) => item.name === key && (item.type !== 'checkbox' || item.value === value));
+        if (!input) return;
+        if (input.type === 'checkbox') input.checked = false;
+        else input.value = '';
+        filterForm.requestSubmit();
+      });
+      activeFilters.append(chip);
+    });
+    const counter = page.querySelector<HTMLElement>('[data-filter-count]');
+    if (counter) counter.textContent = count ? `(${count})` : '';
+  }
   let priceRangeController: AbortController | undefined;
   let priceRangeKey = '';
   const setPriceRange = advancedCatalog ? initCatalogFilters(page, query, appliedFilters, (filters) => {
     appliedFilters = filters;
+    updateActiveFilters();
+    if (isMobile()) closeMobileFilters(true);
     updateUrl();
     const categories = filters.getAll('category');
     category = categories.length === 1 ? categories[0] : null;
@@ -213,6 +266,7 @@ export function renderCatalogPage(app: HTMLElement, sortBy = 'new'): void {
     void updatePriceRange(filters);
     void requestProducts();
   }) : null;
+  updateActiveFilters();
   async function updatePriceRange(filters: URLSearchParams): Promise<void> {
     // Запрашиваем всю выборку без цены: границы не должны сужаться самим ценовым фильтром.
     const params = new URLSearchParams({ limit: '1' });
@@ -254,14 +308,35 @@ export function renderCatalogPage(app: HTMLElement, sortBy = 'new'): void {
   let failed = false;
   let searchHasProducts: boolean | undefined;
   let popularController: AbortController | undefined;
-  let popularProducts: ProductCard[] = [];
+  const popularProducts: ProductCard[] = [];
   let popularLoaded = false;
+  let popularLoading = false;
+  let popularCursor = '';
+  let popularFailed = false;
+  let popularLastScroll = 0;
+  const popularSeenIds = new Set<number>();
+  const popularSeenCursors = new Set<string>();
   const popular = document.createElement('section');
   popular.className = 'catalog-page__popular';
   popular.hidden = true;
-  popular.innerHTML = '<h2>Популярные товары</h2><div class="catalog-page__grid"></div>';
+  popular.innerHTML = '<h2>Популярные товары</h2><div class="catalog-page__grid"></div><p class="catalog-page__popular-status" role="status" hidden></p><button class="catalog-page__popular-more" type="button" data-popular-more hidden>Показать ещё</button><div class="catalog-page__popular-sentinel" aria-hidden="true"></div>';
   grid.after(popular);
   const popularGrid = requireHTMLElement(popular, '.catalog-page__grid');
+  const popularStatus = requireHTMLElement(popular, '.catalog-page__popular-status');
+  const popularMore = requireButton(popular, '[data-popular-more]');
+  const popularSentinel = requireHTMLElement(popular, '.catalog-page__popular-sentinel');
+  const popularObserver = typeof IntersectionObserver === 'undefined' ? null : new IntersectionObserver((entries) => {
+    if (!page.isConnected) { popularObserver?.disconnect(); return; }
+    if (entries.some((entry) => entry.isIntersecting)) {
+      popularObserver?.unobserve(popularSentinel);
+      if (popularCursor && !popularFailed && window.scrollY > popularLastScroll + 60) void loadPopular(true);
+    }
+  });
+  const watchPopularScroll = (): void => {
+    if (popularCursor && !popularLoading && !popularFailed && window.scrollY > popularLastScroll + 60) popularObserver?.observe(popularSentinel);
+  };
+  window.addEventListener('scroll', watchPopularScroll, { passive: true });
+  popularMore.addEventListener('click', () => { if (!popularLoading) void loadPopular(popularLoaded); });
   const countWords: Record<string, string> = { one: 'товар', few: 'товара', many: 'товаров', other: 'товаров' };
   const plurals = new Intl.PluralRules('ru-RU');
   function updateProductCount(): void {
@@ -283,6 +358,8 @@ export function renderCatalogPage(app: HTMLElement, sortBy = 'new'): void {
       requestController?.abort();
       priceRangeController?.abort();
       popularController?.abort();
+      popularObserver?.disconnect();
+      window.removeEventListener('scroll', watchPopularScroll);
       headerObserver?.disconnect();
       removalObserver.disconnect();
     }
@@ -422,27 +499,55 @@ export function renderCatalogPage(app: HTMLElement, sortBy = 'new'): void {
     if (!products.length) showProducts();
   }
 
-  async function loadPopular(): Promise<void> {
-    // Подборка независима от поиска; повторные пустые ответы не создают дублирующих запросов.
-    if (popularLoaded) { popular.hidden = popularProducts.length === 0; return; }
-    if (popularController && !popularController.signal.aborted) return;
+  async function loadPopular(append = false): Promise<void> {
+    // У подборки собственный курсор и набор id; её ответ не меняет основную выдачу.
+    if (popularLoading || (append && (!popularCursor || popularSeenCursors.has(popularCursor)))) return;
+    popularLoading = true;
+    popularFailed = false;
+    popularObserver?.unobserve(popularSentinel);
     popularController = new AbortController();
     const { signal } = popularController;
-    popular.hidden = true;
+    const requestedCursor = append ? popularCursor : '';
+    popularStatus.hidden = false;
+    popularStatus.textContent = 'Загружаем популярные товары…';
+    popularMore.hidden = true;
     try {
-      const response = await authorizedFetch('/products?sortBy=buy-count&limit=10', { signal });
-      if (!response.ok) return;
+      const params = new URLSearchParams({ sortBy: 'buy-count', limit: '10' });
+      if (requestedCursor) params.set('cursor', requestedCursor);
+      const response = await authorizedFetch(`/products?${params}`, { signal });
+      if (!response.ok) throw new Error('Popular products request failed');
       const data: unknown = await response.json();
-      if (signal.aborted || !page.isConnected || typeof data !== 'object' || data === null
-        || !('products' in data) || !Array.isArray(data.products)) return;
-      popularProducts = data.products.map((item: ApiProduct) => mapApiProduct(item))
-        .filter((item: ProductCard) => item.availableCount === undefined || item.availableCount > 0);
+      if (signal.aborted || !page.isConnected) return;
+      if (typeof data !== 'object' || data === null || !('products' in data) || !Array.isArray(data.products)
+        || !('nextCursor' in data) || typeof data.nextCursor !== 'string') throw new Error('Invalid popular products response');
+      const next = data.nextCursor;
+      if (next && (next === requestedCursor || popularSeenCursors.has(next))) throw new Error('Repeated popular products cursor');
+      const fresh = data.products.map((item: ApiProduct) => mapApiProduct(item))
+        .filter((item: ProductCard) => (item.availableCount === undefined || item.availableCount > 0)
+          && !popularSeenIds.has(item.id));
+      fresh.forEach((item: ProductCard) => popularSeenIds.add(item.id));
+      popularProducts.push(...fresh);
+      if (fresh.length) renderProducts(popularGrid, fresh, cart.getProductQuantity, cart.isIncreaseDisabled, getStockWarning, cart.canUseCart(), append);
       popularLoaded = true;
-      if (!popularProducts.length) return;
-      renderProducts(popularGrid, popularProducts, cart.getProductQuantity, cart.isIncreaseDisabled, getStockWarning, cart.canUseCart());
-      popular.hidden = false;
-    } catch { /* Ошибка подборки не меняет состояние основной выдачи. */ }
-    finally { if (popularController?.signal === signal) popularController = undefined; }
+      popularCursor = next;
+      if (requestedCursor) popularSeenCursors.add(requestedCursor);
+      popular.hidden = !popularProducts.length;
+      popularStatus.hidden = true;
+      popularLastScroll = window.scrollY;
+      popularMore.textContent = 'Показать ещё';
+      popularMore.hidden = !popularCursor;
+    } catch {
+      if (!signal.aborted && page.isConnected) {
+        popularFailed = true;
+        popularStatus.textContent = 'Не удалось загрузить популярные товары';
+        popularMore.textContent = 'Повторить';
+        popularMore.hidden = false;
+        popular.hidden = false;
+      }
+    } finally {
+      popularLoading = false;
+      if (popularController?.signal === signal) popularController = undefined;
+    }
   }
 
   function acceptProducts(loadedProducts: ProductCard[], cursor: string, minPrice: number | null, maxPrice: number | null): void {

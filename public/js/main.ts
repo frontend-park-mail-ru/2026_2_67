@@ -9,7 +9,7 @@ import { renderOrdersPage } from './pages/orders/orders.js';
 import { renderProductPage } from './pages/product/product-page.js';
 import { renderCategories } from './components/categories/categories.js';
 import { initSearch } from './components/search/search.js';
-import { initWinterMode } from './components/winter-mode.js';
+import { initWinterMode, toggleWinterMode } from './components/winter-mode.js';
 import { getCurrentUser, logout, restoreSession } from './shared/auth.js';
 import { loadSettings } from './shared/onlineconf.js';
 import { requiresAuthentication } from './shared/route-guards.js';
@@ -30,10 +30,16 @@ const themeStorageKey = 'vibemarket-theme';
 /** Применяет тему ко всем страницам и обновляет подпись кнопки после отрисовки. */
 function applyTheme(theme: 'light' | 'dark'): void {
   document.documentElement.dataset.theme = theme;
-  const button = app.querySelector('[data-theme-toggle]');
-  if (!(button instanceof HTMLButtonElement)) return;
-  if (!button.querySelector('img')) button.textContent = theme === 'dark' ? '☀' : '☾';
-  button.setAttribute('aria-label', theme === 'dark' ? 'Включить светлую тему' : 'Включить тёмную тему');
+  app.querySelectorAll<HTMLElement>('[data-theme-toggle]').forEach((button) => {
+    button.setAttribute('aria-label', theme === 'dark' ? 'Включить светлую тему' : 'Включить тёмную тему');
+    button.setAttribute('aria-pressed', String(theme === 'dark'));
+    if (button instanceof HTMLInputElement) button.checked = theme === 'dark';
+    const icon = button.querySelector('[data-theme-icon]');
+    const label = button.querySelector('[data-theme-label]');
+    if (icon) icon.textContent = theme === 'dark' ? '☀' : '☾';
+    if (label) label.textContent = theme === 'dark' ? 'Светлая тема' : 'Тёмная тема';
+    if (!icon && !label && button instanceof HTMLButtonElement) button.textContent = theme === 'dark' ? '☀' : '☾';
+  });
 }
 
 try {
@@ -41,6 +47,8 @@ try {
 } catch {
   applyTheme('light');
 }
+new MutationObserver(() => applyTheme(document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'))
+  .observe(app, { childList: true });
 
 const pathsByPage: Record<string, string> = { catalog: '/', login: '/login', signup: '/signup', profile: '/profile', cart: '/cart', checkout: '/checkout', orders: '/orders' };
 const pageTitles: Record<string, string> = {
@@ -124,20 +132,18 @@ function navigate(path: string, fromProductLink = false): void {
 /** Закрывает список категорий и снова разрешает прокрутку страницы. */
 function closeCatalogMenu(): void {
   const menu = app.querySelector('#catalog-menu');
-  const button = app.querySelector('[data-catalog-toggle]');
   if (menu instanceof HTMLElement) menu.hidden = true;
-  if (button) button.setAttribute('aria-expanded', 'false');
+  app.querySelectorAll('[data-catalog-toggle]').forEach((button) => button.setAttribute('aria-expanded', 'false'));
   document.body.style.overflow = '';
 }
 
 /** Открывает или закрывает список категорий при повторном нажатии. */
 function toggleCatalogMenu(): void {
   const menu = app.querySelector('#catalog-menu');
-  const button = app.querySelector('[data-catalog-toggle]');
-  if (!(menu instanceof HTMLElement) || !button) throw new Error('Меню каталога не найдено');
+  if (!(menu instanceof HTMLElement)) throw new Error('Меню каталога не найдено');
   const shouldOpen = menu.hidden;
   menu.hidden = !shouldOpen;
-  button.setAttribute('aria-expanded', String(shouldOpen));
+  app.querySelectorAll('[data-catalog-toggle]').forEach((button) => button.setAttribute('aria-expanded', String(shouldOpen)));
   document.body.style.overflow = shouldOpen ? 'hidden' : '';
 }
 
@@ -168,6 +174,18 @@ async function startApplication(): Promise<void> {
         } catch {
           // Если браузер запретил хранилище, тема всё равно меняется до обновления страницы.
         }
+        return;
+      }
+
+      if (event.target.closest('[data-winter-toggle]')) {
+        toggleWinterMode();
+        return;
+      }
+
+      if (event.target.closest('[data-catalog-close]')) {
+        closeCatalogMenu();
+        const toggle = app.querySelector<HTMLElement>('[data-catalog-toggle]:not(.site-header__mobile-catalog)');
+        (window.matchMedia('(max-width: 900px)').matches ? app.querySelector<HTMLElement>('.site-header__mobile-catalog') : toggle)?.focus();
         return;
       }
 
@@ -228,7 +246,7 @@ async function startApplication(): Promise<void> {
       const menu = app.querySelector('#catalog-menu');
       if (event.key === 'Escape' && menu instanceof HTMLElement && !menu.hidden) {
         closeCatalogMenu();
-        const button = app.querySelector('[data-catalog-toggle]');
+        const button = app.querySelector(window.matchMedia('(max-width: 900px)').matches ? '.site-header__mobile-catalog' : '.site-header__section');
         if (button instanceof HTMLElement) button.focus();
       }
     });
