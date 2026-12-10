@@ -22,7 +22,7 @@
   <div class="product-page__details">
     <section class="product-page__information" aria-labelledby="product-title">
       <h1 id="product-title">{{title}}</h1>
-      {{#if sellerName}}<p class="product-page__seller"><strong>{{sellerName}}</strong></p>{{/if}}
+      {{#if sellerName}}<p class="product-page__seller">Продавец: <strong>{{sellerName}}</strong></p>{{/if}}
       {{#if category}}<p class="product-page__category">Категория: {{category}}</p>{{/if}}
       <div class="product-page__description"><h2>Описание товара</h2><p>{{#if description}}{{description}}{{else}}Описание пока не добавлено{{/if}}</p></div>
     </section>
@@ -56,7 +56,7 @@
         {{/each}}
       </div>
     </fieldset>
-    <label class="review-dialog__text" for="review-text">Текст отзыва (необязательно)</label>
+    <label class="review-dialog__text" for="review-text">Ваш отзыв</label>
     <textarea id="review-text" name="review" placeholder="Расскажите, что вам понравилось в товаре, а что можно улучшить"></textarea>
     <p class="profile-edit-dialog__message" data-review-error role="alert"></p>
     <div class="profile-edit-dialog__footer">

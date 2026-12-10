@@ -14,7 +14,7 @@
   </div>
   <p class="product-card__price"><span>{{price}}</span>{{#if oldPrice}}<del class="product-card__old-price">{{oldPrice}}</del>{{/if}}</p>
   <h2 class="product-card__title{{#if sellerName}} product-card__title--with-seller{{/if}}"><a href="{{productUrl id title}}" data-product-link>{{title}}</a></h2>
-  {{#if sellerName}}<p class="product-card__seller">{{sellerName}}</p>{{/if}}
+  {{#if sellerName}}<p class="product-card__seller">Продавец: {{sellerName}}</p>{{/if}}
   <p class="product-card__reviews">
     <span class="product-card__rating" aria-label="Рейтинг {{rating}} из 5"><span class="product-card__star" aria-hidden="true">★</span> {{rating}}</span>
     <span class="product-card__reviews-count">{{reviewsText}}</span>

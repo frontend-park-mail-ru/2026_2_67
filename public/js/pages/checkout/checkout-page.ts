@@ -57,29 +57,8 @@ export function renderCheckoutPage(app: HTMLElement, onEmptyCart: () => void = (
   let isSubmitting = false;
   let previewErrors = new Map<number, string>();
   let availabilityConfirmed = false;
-  let appliedPromocode = '';
-  let promoRequest = 0;
   const cart = initCart(page, user?.userId, renderCheckout);
   pickupButton.disabled = !user?.userId;
-  const promoInput = page.querySelector<HTMLInputElement>('[data-promocode-input]');
-  const promoStatus = page.querySelector<HTMLElement>('[data-promocode-status]');
-  page.querySelector('[data-promocode-apply]')?.addEventListener('click', async () => {
-    if (!promoInput || !promoStatus || !user || !selectedPickupPoint || !promoInput.value.trim()) return;
-    const code = promoInput.value.trim();
-    const requestId = ++promoRequest;
-    promoStatus.textContent = 'Проверяем промокод…';
-    try {
-      const response = await authorizedFetch(`/buyers/${encodeURIComponent(user.userId)}/basket/preview`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ longitude: selectedPickupPoint.longitude, latitude: selectedPickupPoint.latitude, promocode: code }) });
-      const result: unknown = await response.json().catch(() => ({}));
-      if (requestId !== promoRequest || !page.isConnected) return;
-      if (!response.ok) throw new Error('Промокод не подошёл');
-      appliedPromocode = code;
-      promoStatus.textContent = 'Промокод применён';
-      availabilityConfirmed = true;
-      renderCheckout();
-      if (result && typeof result === 'object' && 'discount' in result && typeof result.discount === 'string') promoStatus.textContent = `Скидка ${result.discount}`;
-    } catch { if (requestId === promoRequest) promoStatus.textContent = 'Не удалось применить промокод'; }
-  });
 
   function renderCheckout(): void {
     if (orderCompleted) {
@@ -127,7 +106,7 @@ export function renderCheckoutPage(app: HTMLElement, onEmptyCart: () => void = (
     const response = await authorizedFetch(`/buyers/${encodeURIComponent(user.userId)}/basket/preview`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ longitude: coordinates.longitude, latitude: coordinates.latitude, promocode: appliedPromocode }),
+      body: JSON.stringify({ longitude: coordinates.longitude, latitude: coordinates.latitude, promocode: '' }),
     });
     const result: unknown = await response.json().catch(() => ({}));
     const productErrors = response.status === 422 ? readPreviewProductErrors(result) : null;
@@ -222,7 +201,7 @@ export function renderCheckoutPage(app: HTMLElement, onEmptyCart: () => void = (
       const response = await authorizedFetch('/orders/', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ pickupPointId: selectedPickupPoint.id, promocode: appliedPromocode }),
+        body: JSON.stringify({ pickupPointId: selectedPickupPoint.id }),
       });
       const result: unknown = await response.json().catch(() => ({}));
       if (!response.ok || typeof result !== 'object' || result === null || !('orderId' in result) || !Number.isInteger(result.orderId)) {
@@ -232,7 +211,7 @@ export function renderCheckoutPage(app: HTMLElement, onEmptyCart: () => void = (
       orderCompleted = true;
       orderStatus.textContent = `Заказ №${result.orderId} оформлен`;
       requireElement(page, '.checkout-page__orders-link').hidden = false;
-      submitButton.hidden = true;
+      submitButton.textContent = 'Заказ оформлен';
       pickupButton.disabled = true;
       requireElement(page, '#checkout-basket-title').textContent = 'Товары в заказе';
       await cart.reloadCart();
