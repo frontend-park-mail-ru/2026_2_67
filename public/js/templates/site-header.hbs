@@ -32,6 +32,7 @@
     <nav class="site-header__nav" aria-label="Действия и аккаунт">
       <button class="site-header__mobile-catalog" type="button" data-catalog-toggle aria-label="Каталог" aria-controls="catalog-menu" aria-expanded="false"><span aria-hidden="true">☰</span><span>Каталог</span></button>
       <button class="site-header__icon site-header__icon--cart" type="button" aria-label="Корзина" aria-controls="cart-panel" aria-expanded="false"><span class="site-header__icon-image"><img src="/images/02-cart (1).svg" alt="" /><span class="site-header__cart-count" aria-hidden="true" hidden></span></span></button>
+      <button class="site-header__icon site-header__icon--notifications" type="button" data-notifications-toggle aria-label="Уведомления" aria-controls="notifications-panel" aria-expanded="false"><span class="site-header__icon-image" aria-hidden="true">♧<span class="site-header__notifications-count" data-notifications-count hidden></span></span><span class="visually-hidden">Уведомления</span></button>
       {{#if user}}
       <a class="site-header__icon site-header__icon--link site-header__icon--orders" href="/orders" data-page="orders" aria-label="Заказы"{{#if isOrders}} aria-current="page"{{/if}}><span class="site-header__icon-image"><img src="/images/04-orders (1).svg" alt="" /></span></a>
       <div class="site-header__profile-wrap">
@@ -58,6 +59,7 @@
     <button class="site-header__preference" type="button" data-winter-toggle aria-label="Включить снегопад"><span aria-hidden="true">❄</span><span>Снегопад</span></button>
   </div>
   <div class="site-header__cart-panel" id="cart-panel" hidden></div>
+  <section class="site-header__notifications" id="notifications-panel" data-notifications-panel hidden aria-label="Уведомления" aria-busy="false"></section>
   <div class="site-header__catalog-menu" id="catalog-menu" hidden>
     <div class="site-header__catalog-heading"><h2 class="site-header__catalog-title">Все категории</h2><button class="site-header__catalog-close" type="button" data-catalog-close aria-label="Закрыть каталог">×</button></div>
     <div class="site-header__categories"></div>

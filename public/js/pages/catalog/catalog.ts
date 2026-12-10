@@ -117,7 +117,7 @@ export function renderCatalogPage(app: HTMLElement, sortBy = 'new'): void {
   const advancedCatalog = Boolean(selectedCategories.length || query || seller);
   const heading = category || (seller ? `Товары продавца: ${seller}` : 'Каталог товаров');
   const showWinterBanner = !advancedCatalog;
-  app.innerHTML = catalogTemplate({ productsHtml: '', user: getCurrentUser(), isCatalog: true, advancedCatalog, heading, showWinterBanner });
+  app.innerHTML = catalogTemplate({ productsHtml: '', user: getCurrentUser(), isCatalog: true, advancedCatalog, heading, showWinterBanner, showRecommendations: !advancedCatalog, recommendationsStatus: 'Персональные рекомендации появятся позже' });
   void renderCategories(app);
   const page = requireHTMLElement(app, '.catalog-page');
   const sort = page.querySelector<HTMLDetailsElement>('.catalog-page__sort');
@@ -151,7 +151,7 @@ export function renderCatalogPage(app: HTMLElement, sortBy = 'new'): void {
       }
     });
     sort.addEventListener('focusout', (event) => {
-      if (!(event.relatedTarget instanceof Node) || !sort.contains(event.relatedTarget)) {
+      if (event.relatedTarget instanceof Node && !sort.contains(event.relatedTarget)) {
         sort.open = false;
       }
     });

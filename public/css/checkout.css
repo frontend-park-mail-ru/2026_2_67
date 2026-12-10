@@ -302,6 +302,19 @@
   opacity: 0.6;
 }
 
+.checkout-page__orders-link:not([hidden]) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  margin-top: 20px;
+  border-radius: var(--button-radius);
+  background: var(--vm-dark);
+  color: var(--vm-surface);
+  font-size: 16px;
+  text-align: center;
+}
+
 .checkout-page__order-status {
   margin: 12px 0 0;
   color: var(--vm-muted);

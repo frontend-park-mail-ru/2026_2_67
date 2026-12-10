@@ -1,5 +1,6 @@
 import { loadTemplates } from './templates/templates.js';
 import { renderCatalogPage } from './pages/catalog/catalog.js';
+import { renderRecommendationsPage } from './pages/recommendations/recommendations.js';
 import { renderLoginPage } from './pages/login/login.js';
 import { renderSignupPage } from './pages/signup/signup.js';
 import { renderProfilePage } from './pages/profile/profile.js';
@@ -50,9 +51,10 @@ try {
 new MutationObserver(() => applyTheme(document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'))
   .observe(app, { childList: true });
 
-const pathsByPage: Record<string, string> = { catalog: '/', login: '/login', signup: '/signup', profile: '/profile', cart: '/cart', checkout: '/checkout', orders: '/orders' };
+const pathsByPage: Record<string, string> = { catalog: '/', recommendations: '/recommendations', login: '/login', signup: '/signup', profile: '/profile', cart: '/cart', checkout: '/checkout', orders: '/orders' };
 const pageTitles: Record<string, string> = {
   '/': 'Каталог товаров',
+  '/recommendations': 'Рекомендации',
   '/login': 'Вход',
   '/signup': 'Регистрация',
   '/profile': 'Личный кабинет',
@@ -62,6 +64,7 @@ const pageTitles: Record<string, string> = {
 };
 const routes: Record<string, () => void> = {
   '/': () => renderCatalogPage(app),
+  '/recommendations': () => renderRecommendationsPage(app),
   '/login': () => renderLoginPage(app, () => navigate('/')),
   '/signup': () => renderSignupPage(app, () => navigate('/')),
   '/profile': () => renderProfilePage(app),
@@ -179,6 +182,34 @@ async function startApplication(): Promise<void> {
 
       if (event.target.closest('[data-winter-toggle]')) {
         toggleWinterMode();
+        return;
+      }
+
+      const noticeToggle = event.target.closest<HTMLElement>('[data-notifications-toggle]');
+      if (noticeToggle) {
+        const panel = app.querySelector<HTMLElement>('[data-notifications-panel]');
+        if (!panel) return;
+        panel.hidden = !panel.hidden;
+        noticeToggle.setAttribute('aria-expanded', String(!panel.hidden));
+        if (!panel.hidden && !panel.dataset.initialized) {
+          panel.dataset.initialized = 'true';
+          const devFixtures = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+          panel.innerHTML = `<header><h2>Уведомления</h2><button type="button" data-notice-close aria-label="Закрыть">×</button></header><div class="notifications-panel__tools"><label><input type="checkbox" data-notice-unread-only> Только непрочитанные</label><button type="button" data-notice-read-all>Отметить все прочитанными</button></div><div data-notice-list>${devFixtures ? '<article data-notice="1" data-unread="true"><a href="/orders" data-page="orders">Заказ №104 оформлен</a><button type="button" data-notice-delete="1" aria-label="Удалить уведомление">×</button></article><article data-notice="2" data-unread="false"><a href="/orders" data-page="orders">Заказ №103 доставлен</a><button type="button" data-notice-delete="2" aria-label="Удалить уведомление">×</button></article>' : '<p role="status">Уведомления пока недоступны</p>'}</div><footer><button type="button" data-notice-clear>Очистить прочитанные</button><button type="button" data-notice-confirm hidden>Очистить прочитанные?</button></footer>`;
+          const count = panel.querySelectorAll('[data-unread="true"]').length;
+          const badge = app.querySelector<HTMLElement>('[data-notifications-count]');
+          if (badge && count) { badge.textContent = count > 99 ? '99+' : String(count); badge.hidden = false; }
+        }
+        return;
+      }
+      if (event.target.closest('[data-notice-close]')) { app.querySelector<HTMLElement>('[data-notifications-panel]')?.setAttribute('hidden', ''); app.querySelector('[data-notifications-toggle]')?.setAttribute('aria-expanded', 'false'); return; }
+      if (event.target.closest('[data-notice-read-all]')) { app.querySelectorAll<HTMLElement>('[data-notice][data-unread="true"]').forEach((item) => item.dataset.unread = 'false'); app.querySelector<HTMLElement>('[data-notifications-count]')?.setAttribute('hidden', ''); return; }
+      const deleteNotice = event.target.closest<HTMLElement>('[data-notice-delete]');
+      if (deleteNotice) { deleteNotice.closest('[data-notice]')?.remove(); return; }
+      if (event.target.closest('[data-notice-clear]')) { app.querySelector<HTMLElement>('[data-notice-confirm]')?.removeAttribute('hidden'); return; }
+      if (event.target.closest('[data-notice-confirm]')) { app.querySelectorAll('[data-notice][data-unread="false"]').forEach((item) => item.remove()); return; }
+      if (event.target.matches('[data-notice-unread-only]')) {
+        const onlyUnread = (event.target as HTMLInputElement).checked;
+        app.querySelectorAll<HTMLElement>('[data-notice]').forEach((item) => { item.hidden = onlyUnread && item.dataset.unread !== 'true'; });
         return;
       }
 

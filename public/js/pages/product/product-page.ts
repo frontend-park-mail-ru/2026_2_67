@@ -182,7 +182,7 @@ export async function renderProductPage(app: HTMLElement, id: number, navigate: 
       }
       const value = getRating();
       if (!value) {
-        error.textContent = 'Выберите оценку от 1 до 5 звёзд';
+        error.textContent = 'Выберите оценку';
         return;
       }
       error.textContent = '';
@@ -218,10 +218,10 @@ export async function renderProductPage(app: HTMLElement, id: number, navigate: 
         } else if (response.status === 404) {
           error.textContent = editing ? 'Отзыв не найден' : 'Товар не найден';
         } else {
-          error.textContent = 'Не удалось сохранить отзыв. Попробуйте ещё раз';
+          error.textContent = 'Не удалось сохранить отзыв';
         }
       } catch {
-        if (page.isConnected) error.textContent = 'Не удалось связаться с сервером. Попробуйте ещё раз';
+        if (page.isConnected) error.textContent = 'Не удалось сохранить отзыв';
       } finally {
         saving = false;
         publish.disabled = !editing && !settings.reviewsEnabled;

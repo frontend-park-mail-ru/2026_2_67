@@ -8,6 +8,12 @@
           <p class="winter-banner__offer">Скидки до 50%!</p>
         </section>
       {{/if}}
+      {{#if showRecommendations}}
+        <section class="recommendations-preview" aria-labelledby="recommendations-title">
+          <div class="recommendations-preview__heading"><h2 id="recommendations-title">Рекомендации</h2><a href="/recommendations" data-page="recommendations">Все рекомендации</a></div>
+          <p role="status">{{recommendationsStatus}}</p>
+        </section>
+      {{/if}}
       <div class="catalog-page__heading">
         <h1>{{heading}}</h1>
         {{#if advancedCatalog}}
