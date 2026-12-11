@@ -342,7 +342,7 @@ export function renderCatalogPage(app: HTMLElement, sortBy = 'new'): void {
   const countWords: Record<string, string> = { one: 'товар', few: 'товара', many: 'товаров', other: 'товаров' };
   const plurals = new Intl.PluralRules('ru-RU');
   function updateProductCount(): void {
-    if (countLabel && products) countLabel.textContent = `Показано ${products.length} ${countWords[plurals.select(products.length)]}`;
+    if (countLabel && products) countLabel.textContent = `Показано ${products.length} ${countWords[plurals.select(products.length)]}${sortBy === 'asc-price' || sortBy === 'desc-price' ? ' · по цене отсортированы загруженные товары' : ''}`;
   }
   const seenCursors = new Set<string>();
   const observer = typeof IntersectionObserver === 'undefined' ? null : new IntersectionObserver((entries) => {
@@ -553,6 +553,12 @@ export function renderCatalogPage(app: HTMLElement, sortBy = 'new'): void {
     }
   }
 
+  function sortLoadedProducts(): void {
+    if (!products || (sortBy !== 'asc-price' && sortBy !== 'desc-price')) return;
+    const direction = sortBy === 'asc-price' ? 1 : -1;
+    products.sort((a, b) => direction * (a.salePrice - b.salePrice) || b.id - a.id);
+  }
+
   function acceptProducts(loadedProducts: ProductCard[], cursor: string, minPrice: number | null, maxPrice: number | null): void {
     loadedUrl = window.location.href;
     // Ответ с ценовым фильтром не является границей всей подходящей выборки.
@@ -563,6 +569,7 @@ export function renderCatalogPage(app: HTMLElement, sortBy = 'new'): void {
       setPriceRange?.(minPrice, maxPrice);
     }
     products = loadedProducts;
+    sortLoadedProducts();
     nextCursor = cursor;
     loadMoreWrap.hidden = !nextCursor;
     showProducts();
@@ -574,11 +581,10 @@ export function renderCatalogPage(app: HTMLElement, sortBy = 'new'): void {
     const ids = new Set(products.map((product) => product.id));
     const unique = loadedProducts.filter((product) => !ids.has(product.id) && !!ids.add(product.id));
     products.push(...unique);
+    sortLoadedProducts();
     nextCursor = cursor;
     loadMoreWrap.hidden = !nextCursor;
-    if (unique.length) renderProducts(grid, unique.map((product) => ({
-      ...product, availableCount: cart.getCheckedAvailableCount(product.id) ?? product.availableCount,
-    })), cart.getProductQuantity, cart.isIncreaseDisabled, getStockWarning, cart.canUseCart(), true);
+    if (unique.length) showProducts();
     updateProductCount();
   }
 

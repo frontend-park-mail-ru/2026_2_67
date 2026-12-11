@@ -71,6 +71,55 @@ test('home catalog has no filters or category sorting', async () => {
   assert.equal(new URL(requests.at(-1), 'http://localhost').searchParams.has('priceMin'), false);
 });
 
+for (const [sort, expected] of [
+  ['asc-price', [2, 1, 3]],
+  ['desc-price', [3, 1, 2]],
+]) {
+  test(`${sort} sorts displayed sale prices across loaded pages`, async () => {
+    const originalFetch = globalThis.fetch;
+    const seen = [];
+    globalThis.fetch = async (url, options) => {
+      const path = String(url);
+      if (!path.startsWith('/api/v1/products')) return originalFetch(url, options);
+      const params = new URL(path, 'http://localhost').searchParams;
+      seen.push(params);
+      return Response.json({
+        products: params.has('cursor')
+          ? [{ ...product, id: 3, name: 'Expensive', price: 12000, priceResult: 10000 }]
+          : [{ ...product, id: 1, name: 'Middle', price: 9000, priceResult: 8091 },
+            { ...product, id: 2, name: 'Cheap', price: 4990, priceResult: 4740.5 }],
+        nextCursor: params.has('cursor') ? '' : 'next-page',
+        priceResultMin: 4740.5, priceResultMax: 10000,
+      });
+    };
+    try {
+      window.history.replaceState({}, '', '/?category=Books&query=Book&priceMin=100&ratingMin=3');
+      renderCatalogPage(app);
+      await tick();
+      app.querySelector(`[data-sort-by="${sort}"]`).click();
+      await tick();
+      const ids = () => [...app.querySelectorAll('.catalog-page__grid [data-product-card]')]
+        .map((card) => Number(card.closest('[data-product-id]')?.dataset.productId ?? card.dataset.productId));
+      assert.deepEqual(ids(), expected.filter((id) => id !== 3));
+      app.querySelector('.catalog-page__load-more-wrap button').click();
+      await tick();
+      assert.deepEqual(ids(), expected);
+      assert.equal(seen.at(-1).get('sortBy'), sort);
+      assert.equal(seen.at(-1).get('cursor'), 'next-page');
+      assert.equal(seen.at(-1).get('query'), 'Book');
+      assert.equal(seen.at(-1).get('priceMin'), '100');
+      assert.equal(seen.at(-1).get('ratingMin'), '3');
+      assert.match(app.querySelector('[data-product-count]').textContent, /загруженные товары/);
+      app.querySelector('[data-catalog-filters]').dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true }));
+      await tick();
+      assert.equal(new URL(window.location.href).searchParams.get('sortBy'), sort);
+      assert.deepEqual(ids(), expected.filter((id) => id !== 3));
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+}
+
 test('catalog filters send rubles, retain selections when collapsed, and reset', async () => {
   renderCatalogPage(app);
   await tick();

@@ -28,6 +28,7 @@ export interface ProductCard {
   sellerName: string;
   images: string[];
   price: string;
+  salePrice: number;
   oldPrice?: string;
   discountPercent?: number;
   availableCount?: number;
@@ -46,6 +47,7 @@ export function mapApiProduct(product: ApiProduct): ProductCard {
     sellerName: typeof product.sellerName === 'string' ? product.sellerName : '',
     images: product.pictureUrls,
     price: formatMoney(product.priceResult),
+    salePrice: product.priceResult,
     oldPrice: hasDiscount ? formatMoney(price) : undefined,
     discountPercent: hasDiscount ? Math.max(1, Math.round((1 - product.priceResult / price) * 100)) : undefined,
     availableCount: Number.isInteger(product.availableCount) && Number(product.availableCount) >= 0
