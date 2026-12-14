@@ -7,13 +7,36 @@ import type { PickupPoint } from './pickup-map.js';
 import { shouldLeaveEmptyCheckout } from '../../shared/route-guards.js';
 import { readPreviewProductErrors } from './preview-errors.js';
 import { settings } from '../../shared/onlineconf.js';
+import { formatMoney } from '../../shared/format-money.js';
+import { minOrderRemaining } from '../../shared/min-order.js';
 
 class ProductsUnavailableError extends Error {}
+class PromocodeError extends Error {}
+
+interface AppliedPromo {
+  code: string;
+  saving: number;
+  total: number;
+}
+
+function readPromocodeError(result: unknown): string {
+  if (typeof result === 'object' && result !== null && 'promocodeErrMessage' in result
+    && typeof result.promocodeErrMessage === 'string') {
+    return result.promocodeErrMessage.trim();
+  }
+  return '';
+}
 
 function requireElement(parent: Element, selector: string): HTMLElement {
   const element = parent.querySelector(selector);
   if (!(element instanceof HTMLElement)) throw new Error(`Не найден элемент оформления заказа: ${selector}`);
   return element;
+}
+
+function requireInput(parent: Element, selector: string): HTMLInputElement {
+  const input = parent.querySelector(selector);
+  if (!(input instanceof HTMLInputElement)) throw new Error(`Не найдено поле оформления заказа: ${selector}`);
+  return input;
 }
 
 function requireButton(parent: Element, selector: string): HTMLButtonElement {
@@ -41,6 +64,14 @@ export function renderCheckoutPage(app: HTMLElement, onEmptyCart: () => void = (
   const summaryCount = requireElement(page, '.checkout-page__summary-count');
   const subtotal = requireElement(page, '.checkout-page__subtotal');
   const totalPrice = requireElement(page, '.checkout-page__total-price');
+  const promoForm = requireElement(page, '.checkout-page__promo-form');
+  const promoInput = requireInput(promoForm, '#checkout-promocode');
+  const promoApply = requireButton(promoForm, '.checkout-page__promo-apply');
+  const promoRemove = requireButton(promoForm, '.checkout-page__promo-remove');
+  const promoHint = requireElement(promoForm, '.checkout-page__promo-hint');
+  const promoStatus = requireElement(promoForm, '.checkout-page__promo-status');
+  const promoRow = requireElement(page, '.checkout-page__promo-row');
+  const promoSaving = requireElement(promoRow, '.checkout-page__promo-saving');
   const pickupButton = requireButton(page, '.checkout-page__pickup-button');
   const pickupStatus = requireElement(page, '.checkout-page__pickup-status');
   const pickupHint = requireElement(page, '.checkout-page__pickup-hint');
@@ -55,10 +86,16 @@ export function renderCheckoutPage(app: HTMLElement, onEmptyCart: () => void = (
   let selectedPickupPoint: PickupPoint | null = null;
   let orderCompleted = false;
   let isSubmitting = false;
+  let checkingPromo = false;
+  let appliedPromo: AppliedPromo | null = null;
   let previewErrors = new Map<number, string>();
   let availabilityConfirmed = false;
   const cart = initCart(page, user?.userId, renderCheckout);
   pickupButton.disabled = !user?.userId;
+
+  function getCheckoutMinRemaining(): number {
+    return appliedPromo ? minOrderRemaining(appliedPromo.total) : cart.getMinOrderRemaining();
+  }
 
   function renderCheckout(): void {
     if (orderCompleted) {
@@ -90,23 +127,38 @@ export function renderCheckoutPage(app: HTMLElement, onEmptyCart: () => void = (
 
     summaryCount.textContent = itemCountText;
     subtotal.textContent = formattedTotal;
-    totalPrice.textContent = formattedTotal;
+    totalPrice.textContent = appliedPromo ? formatMoney(appliedPromo.total) : formattedTotal;
+    promoRow.hidden = !appliedPromo;
+    promoSaving.textContent = appliedPromo ? `−${formatMoney(appliedPromo.saving)}` : '';
+    promoHint.hidden = !!selectedPickupPoint;
+    promoInput.disabled = !selectedPickupPoint || checkingPromo || isSubmitting;
+    promoInput.readOnly = !!appliedPromo;
+    promoApply.hidden = !!appliedPromo;
+    promoApply.disabled = promoInput.disabled || !promoInput.value.trim();
+    promoRemove.hidden = !appliedPromo;
+    promoRemove.disabled = promoInput.disabled;
+    const amountMissing = getCheckoutMinRemaining();
     limitsStatus.textContent = '';
     if (!settings.checkoutEnabled) {
       limitsStatus.textContent = 'Оформление заказов временно недоступно';
-    } else if (cart.getMinOrderRemaining() > 0) {
-      limitsStatus.textContent = 'Добавьте товаров до минимальной суммы заказа';
+    } else if (amountMissing > 0) {
+      limitsStatus.textContent = `До минимальной суммы заказа не хватает ${formatMoney(amountMissing)}`;
     }
     limitsStatus.hidden = !limitsStatus.textContent;
-    submitButton.disabled = !user?.userId || !cart.canCheckout() || !selectedPickupPoint || isSubmitting || !availabilityConfirmed || previewErrors.size > 0;
+    submitButton.disabled = !user?.userId || !cart.canCheckout() || amountMissing > 0 || !selectedPickupPoint || checkingPromo || isSubmitting || !availabilityConfirmed || previewErrors.size > 0;
   }
 
-  async function checkPreview(coordinates: PickupPoint): Promise<void> {
+  function showPromoStatus(message = '', error = false): void {
+    promoStatus.textContent = message;
+    promoStatus.classList.toggle('checkout-page__promo-status--error', error);
+  }
+
+  async function checkPreview(coordinates: PickupPoint, code = ''): Promise<AppliedPromo | null> {
     if (!user) throw new Error('Пользователь не найден');
     const response = await authorizedFetch(`/buyers/${encodeURIComponent(user.userId)}/basket/preview`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ longitude: coordinates.longitude, latitude: coordinates.latitude, promocode: '' }),
+      body: JSON.stringify({ longitude: coordinates.longitude, latitude: coordinates.latitude, promocode: code }),
     });
     const result: unknown = await response.json().catch(() => ({}));
     const productErrors = response.status === 422 ? readPreviewProductErrors(result) : null;
@@ -119,11 +171,58 @@ export function renderCheckoutPage(app: HTMLElement, onEmptyCart: () => void = (
       orderStatus.classList.add('checkout-page__order-status--error');
       throw new ProductsUnavailableError('Некоторые товары недоступны. Проверьте корзину');
     }
+    const promoError = code && readPromocodeError(result);
+    if (!response.ok && promoError) throw new PromocodeError(promoError);
     if (!response.ok) throw new Error(`Не удалось проверить наличие: ${response.status}`);
     previewErrors.clear();
     availabilityConfirmed = true;
-    renderCheckout();
+    if (!code) return null;
+    if (typeof result !== 'object' || result === null || !('priceResult' in result) || !('priceWithDiscount' in result)
+      || typeof result.priceResult !== 'number' || typeof result.priceWithDiscount !== 'number'
+      || !Number.isFinite(result.priceResult) || !Number.isFinite(result.priceWithDiscount)) {
+      throw new Error('Сервер не вернул сумму со скидкой');
+    }
+    const saving = (Math.round(result.priceWithDiscount * 100) - Math.round(result.priceResult * 100)) / 100;
+    if (saving <= 0) throw new PromocodeError('Промокод не даёт скидку на товары в корзине');
+    return { code, saving, total: result.priceResult };
   }
+
+  promoInput.addEventListener('input', () => {
+    showPromoStatus();
+    renderCheckout();
+  });
+
+  promoRemove.addEventListener('click', () => {
+    if (promoRemove.disabled || !appliedPromo) return;
+    appliedPromo = null;
+    promoInput.value = '';
+    showPromoStatus('Промокод удалён');
+    renderCheckout();
+    promoInput.focus();
+  });
+
+  promoForm.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const code = promoInput.value.trim();
+    if (!selectedPickupPoint || !code || checkingPromo || isSubmitting || appliedPromo || orderCompleted) return;
+
+    checkingPromo = true;
+    pickupMap.inert = true;
+    showPromoStatus('Проверяем промокод…');
+    renderCheckout();
+    try {
+      appliedPromo = await checkPreview(selectedPickupPoint, code);
+      promoInput.value = code;
+      showPromoStatus('Промокод применён');
+    } catch (error) {
+      showPromoStatus(error instanceof PromocodeError || error instanceof ProductsUnavailableError
+        ? error.message : 'Не удалось проверить промокод. Попробуйте ещё раз', true);
+    } finally {
+      checkingPromo = false;
+      pickupMap.inert = false;
+      if (page.isConnected) renderCheckout();
+    }
+  });
 
   pickupButton.addEventListener('click', async () => {
     pickupButton.disabled = true;
@@ -146,7 +245,14 @@ export function renderCheckoutPage(app: HTMLElement, onEmptyCart: () => void = (
         renderCheckout();
         pickupStatus.textContent = 'Проверяем выбранный пункт выдачи...';
         try {
-          await checkPreview(point);
+          try {
+            appliedPromo = await checkPreview(point, appliedPromo?.code);
+          } catch (error) {
+            if (!(error instanceof PromocodeError)) throw error;
+            appliedPromo = null;
+            showPromoStatus(error.message, true);
+            await checkPreview(point);
+          }
           if (!page.isConnected) return false;
           selectedPickupPoint = point;
           pickupStatus.textContent = `Выбран ПВЗ №${point.id}`;
@@ -190,25 +296,37 @@ export function renderCheckoutPage(app: HTMLElement, onEmptyCart: () => void = (
     pickupMap.inert = true;
     orderStatus.textContent = 'Оформляем заказ…';
     orderStatus.classList.remove('checkout-page__order-status--error');
+    renderCheckout();
     try {
       availabilityConfirmed = false;
-      await checkPreview(selectedPickupPoint);
-      if (!settings.checkoutEnabled || cart.getMinOrderRemaining() > 0) {
-        throw new Error(!settings.checkoutEnabled
-          ? 'Оформление заказов временно недоступно'
-          : 'Добавьте товаров до минимальной суммы заказа');
+      const previousPromo = appliedPromo;
+      appliedPromo = await checkPreview(selectedPickupPoint, previousPromo?.code);
+      if (!settings.checkoutEnabled) throw new Error('Оформление заказов временно недоступно');
+      if (getCheckoutMinRemaining() > 0) {
+        orderStatus.textContent = '';
+        return;
+      }
+      if (previousPromo && appliedPromo && (appliedPromo.total !== previousPromo.total || appliedPromo.saving !== previousPromo.saving)) {
+        orderStatus.textContent = 'Сумма заказа изменилась. Проверьте её и нажмите «Оформить заказ» ещё раз';
+        return;
       }
       const response = await authorizedFetch('/orders/', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ pickupPointId: selectedPickupPoint.id }),
+        body: JSON.stringify({
+          pickupPointId: selectedPickupPoint.id,
+          ...(appliedPromo ? { promocode: appliedPromo.code } : {}),
+        }),
       });
       const result: unknown = await response.json().catch(() => ({}));
+      const promoError = appliedPromo && readPromocodeError(result);
+      if (!response.ok && promoError) throw new PromocodeError(promoError);
       if (!response.ok || typeof result !== 'object' || result === null || !('orderId' in result) || !Number.isInteger(result.orderId)) {
         throw new Error('Заказ не оформлен');
       }
 
       orderCompleted = true;
+      promoForm.hidden = true;
       orderStatus.textContent = `Заказ №${result.orderId} оформлен`;
       requireElement(page, '.checkout-page__orders-link').hidden = false;
       submitButton.textContent = 'Заказ оформлен';
@@ -216,9 +334,17 @@ export function renderCheckoutPage(app: HTMLElement, onEmptyCart: () => void = (
       requireElement(page, '#checkout-basket-title').textContent = 'Товары в заказе';
       await cart.reloadCart();
     } catch (error) {
+      if (error instanceof PromocodeError) {
+        appliedPromo = null;
+        availabilityConfirmed = true;
+        showPromoStatus(error.message, true);
+        orderStatus.textContent = 'Заказ не оформлен. Проверьте итоговую сумму';
+        orderStatus.classList.add('checkout-page__order-status--error');
+        return;
+      }
       orderStatus.textContent = error instanceof ProductsUnavailableError
         ? error.message
-        : error instanceof Error && ['Оформление заказов временно недоступно', 'Добавьте товаров до минимальной суммы заказа'].includes(error.message)
+        : error instanceof Error && error.message === 'Оформление заказов временно недоступно'
           ? error.message : 'Не удалось оформить заказ. Попробуйте ещё раз';
     } finally {
       isSubmitting = false;

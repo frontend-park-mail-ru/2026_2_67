@@ -273,6 +273,68 @@
   color: var(--vm-muted);
 }
 
+.checkout-page__promo-form {
+  margin-bottom: 16px;
+  font-size: 14px;
+}
+
+.checkout-page__promo-form label {
+  display: block;
+  margin-bottom: 6px;
+  font-weight: 600;
+}
+
+.checkout-page__promo-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.checkout-page__promo-controls input,
+.checkout-page__promo-controls button {
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 1px solid var(--vm-border);
+  border-radius: var(--button-radius);
+  background: var(--vm-subtle);
+  color: var(--vm-text);
+  font: inherit;
+}
+
+.checkout-page__promo-controls input {
+  flex: 1 1 112px;
+  min-width: 0;
+}
+
+.checkout-page__promo-controls button {
+  cursor: pointer;
+}
+
+.checkout-page__promo-controls :disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.checkout-page__promo-hint,
+.checkout-page__promo-status {
+  margin: 6px 0 0;
+  color: var(--vm-muted);
+}
+
+.checkout-page__promo-status--error,
+.checkout-page__promo-saving {
+  color: var(--vm-sale);
+}
+
+.checkout-page__promo-status:empty,
+.checkout-page__promo-row[hidden] {
+  display: none;
+}
+
+.checkout-page__promo-saving {
+  white-space: nowrap;
+}
+
 .checkout-page__total {
   padding-top: 18px;
   border-top: 1px solid var(--vm-border);
