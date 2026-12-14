@@ -171,25 +171,24 @@ export function renderCatalogPage(app: HTMLElement, sortBy = 'new'): void {
   const filterBackdrop = page.querySelector<HTMLElement>('[data-filter-backdrop]');
   const mobileFilterButton = page.querySelector<HTMLButtonElement>('[data-mobile-filters]');
   const activeFilters = page.querySelector<HTMLElement>('[data-active-filters]');
-  const isMobile = (): boolean => window.matchMedia?.('(max-width: 780px)').matches ?? window.innerWidth <= 780;
-  function closeMobileFilters(applied: boolean): void {
+  function closeMobileFilters(flushPending = true): void {
     if (!filterPanel?.classList.contains('catalog-page__filters--open')) return;
-    if (!applied) filterForm?.dispatchEvent(new window.Event('catalog:discard'));
+    if (flushPending) filterForm?.dispatchEvent(new window.Event('catalog:flush'));
     filterPanel.classList.remove('catalog-page__filters--open');
     if (filterBackdrop) filterBackdrop.hidden = true;
     mobileFilterButton?.setAttribute('aria-expanded', 'false');
     mobileFilterButton?.focus({ preventScroll: true });
   }
   mobileFilterButton?.addEventListener('click', () => {
-    if (filterPanel?.classList.contains('catalog-page__filters--open')) { closeMobileFilters(false); return; }
+    if (filterPanel?.classList.contains('catalog-page__filters--open')) { closeMobileFilters(); return; }
     filterPanel?.classList.add('catalog-page__filters--open');
     if (filterBackdrop) filterBackdrop.hidden = false;
     mobileFilterButton.setAttribute('aria-expanded', 'true');
     filterPanel?.querySelector<HTMLElement>('[data-close-filters]')?.focus();
   });
-  filterPanel?.querySelector('[data-close-filters]')?.addEventListener('click', () => closeMobileFilters(false));
-  filterBackdrop?.addEventListener('click', () => closeMobileFilters(false));
-  filterPanel?.addEventListener('keydown', (event) => { if (event.key === 'Escape') closeMobileFilters(false); });
+  filterPanel?.querySelector('[data-close-filters]')?.addEventListener('click', () => closeMobileFilters());
+  filterBackdrop?.addEventListener('click', () => closeMobileFilters());
+  filterPanel?.addEventListener('keydown', (event) => { if (event.key === 'Escape') closeMobileFilters(); });
   let appliedFilters = new URLSearchParams();
   for (const key of advancedCatalog ? ['priceMin', 'priceMax'] : []) {
     const value = searchParams.get(key);
@@ -245,7 +244,7 @@ export function renderCatalogPage(app: HTMLElement, sortBy = 'new'): void {
         if (!input) return;
         if (input.type === 'checkbox') input.checked = false;
         else input.value = '';
-        filterForm.requestSubmit();
+        filterForm.dispatchEvent(new window.Event('catalog:flush'));
       });
       activeFilters.append(chip);
     });
@@ -257,7 +256,6 @@ export function renderCatalogPage(app: HTMLElement, sortBy = 'new'): void {
   const setPriceRange = advancedCatalog ? initCatalogFilters(page, query, appliedFilters, (filters) => {
     appliedFilters = filters;
     updateActiveFilters();
-    if (isMobile()) closeMobileFilters(true);
     updateUrl();
     const categories = filters.getAll('category');
     category = categories.length === 1 ? categories[0] : null;
@@ -268,6 +266,9 @@ export function renderCatalogPage(app: HTMLElement, sortBy = 'new'): void {
     void updatePriceRange(filters);
     void requestProducts();
   }) : null;
+  filterForm?.addEventListener('submit', () => {
+    if (!filterForm.querySelector(':is([data-price-error], [data-rating-error]):not([hidden])')) closeMobileFilters(false);
+  });
   updateActiveFilters();
   async function updatePriceRange(filters: URLSearchParams): Promise<void> {
     // Запрашиваем всю выборку без цены: границы не должны сужаться самим ценовым фильтром.

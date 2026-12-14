@@ -222,9 +222,6 @@ export function initCatalogFilters(page: HTMLElement, query: string, initial: UR
 
   const applyFilters = (commit = true): void => {
     clearTimeout(applyTimer);
-    optionsController?.abort();
-    categoryList.setAttribute('aria-busy', 'false');
-    sellers.setAttribute('aria-busy', 'false');
     if (!page.isConnected) return;
     if (commit) {
       commitGroup([min, max], validate, error);
@@ -247,34 +244,14 @@ export function initCatalogFilters(page: HTMLElement, query: string, initial: UR
   });
   form.addEventListener('input', (event) => {
     if (!(event.target instanceof HTMLInputElement)) return;
-    if (window.matchMedia?.('(max-width: 780px)').matches ?? window.innerWidth <= 780) return;
     clearTimeout(applyTimer);
-    optionsController?.abort();
-    categoryList.setAttribute('aria-busy', 'false');
-    sellers.setAttribute('aria-busy', 'false');
     if (event.target.type === 'checkbox') applyFilters();
     else applyTimer = setTimeout(() => applyFilters(false), 400);
   });
-  numericFields.forEach((field) => field.addEventListener('blur', () => {
-    if (window.matchMedia?.('(max-width: 780px)').matches ?? window.innerWidth <= 780) {
-      if (field === min || field === max) commitGroup([min, max], validate, error);
-      else commitGroup([ratingMin, ratingMax], updateRating, ratingError);
-    } else applyFilters();
-  }));
-  form.addEventListener('catalog:discard', () => {
-    const saved = new URLSearchParams(lastApplied);
-    numericFields.forEach((field) => {
-      field.value = saved.get(field.name) ?? '';
-      confirmed.set(field, field.value);
-    });
-    form.querySelectorAll<HTMLInputElement>('input[name=category], input[name=seller]').forEach((input) => {
-      input.checked = saved.getAll(input.name).includes(input.value);
-    });
-    updateCategories(); updateSellers(); validate(); updateRating();
-  });
+  numericFields.forEach((field) => field.addEventListener('blur', () => applyFilters()));
+  form.addEventListener('catalog:flush', () => applyFilters());
   form.addEventListener('reset', () => {
     clearTimeout(applyTimer);
-    optionsController?.abort();
     queueMicrotask(() => {
       min.value = '';
       max.value = '';

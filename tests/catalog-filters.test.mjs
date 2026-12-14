@@ -35,7 +35,7 @@ await loadTemplates();
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 test.beforeEach(() => { window.history.replaceState({}, '', '/?category=Books'); productMax = 1980; });
 
-test('mobile filter panel discards drafts without requests and applies the same form', async () => {
+test('mobile checkboxes update results without closing the panel or requiring Apply', async () => {
   window.matchMedia = () => ({ matches: true });
   try {
     renderCatalogPage(app);
@@ -44,19 +44,64 @@ test('mobile filter panel discards drafts without requests and applies the same 
     const option = form.querySelector('input[name="category"]:not(:checked)');
     assert.ok(option);
     const before = requests.length;
-    app.querySelector('[data-mobile-filters]').click();
+    const mobileButton = app.querySelector('[data-mobile-filters]');
+    mobileButton.click();
     option.click();
-    app.querySelector('[data-close-filters]').click();
-    assert.equal(option.checked, false);
-    assert.equal(requests.length, before);
-    app.querySelector('[data-mobile-filters]').click();
-    option.click();
-    form.requestSubmit();
     await tick();
-    assert.equal(app.querySelector('[data-mobile-filters]').getAttribute('aria-expanded'), 'false');
+    assert.equal(mobileButton.getAttribute('aria-expanded'), 'true');
     assert.equal(new URL(window.location.href).searchParams.getAll('category').includes(option.value), true);
     assert.ok(requests.length > before);
+    const afterUpdate = requests.length;
+    app.querySelector('[data-close-filters]').click();
+    assert.equal(mobileButton.getAttribute('aria-expanded'), 'false');
+    assert.equal(new URL(window.location.href).searchParams.getAll('category').includes(option.value), true);
+    assert.equal(requests.length, afterUpdate);
   } finally {
+    delete window.matchMedia;
+  }
+});
+
+test('mobile numeric filters update on input, and Apply or closing flushes pending input', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  window.matchMedia = () => ({ matches: true });
+  try {
+    renderCatalogPage(app);
+    await tick();
+    const mobileButton = app.querySelector('[data-mobile-filters]');
+    const form = app.querySelector('[data-catalog-filters]');
+    const price = form.elements.namedItem('priceMax');
+    const rating = form.elements.namedItem('ratingMin');
+    mobileButton.click();
+
+    price.value = '1200';
+    price.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+    t.mock.timers.tick(399);
+    assert.equal(new URL(window.location.href).searchParams.has('priceMax'), false);
+    t.mock.timers.tick(1);
+    await tick();
+    assert.equal(new URL(window.location.href).searchParams.get('priceMax'), '1200');
+    assert.equal(mobileButton.getAttribute('aria-expanded'), 'true');
+
+    rating.value = '3';
+    rating.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+    form.querySelector('[type=submit]').click();
+    await tick();
+    assert.equal(new URL(window.location.href).searchParams.get('ratingMin'), '3');
+    assert.equal(mobileButton.getAttribute('aria-expanded'), 'false');
+
+    mobileButton.click();
+    price.value = '1300';
+    price.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+    app.querySelector('[data-close-filters]').click();
+    await tick();
+    assert.equal(new URL(window.location.href).searchParams.get('priceMax'), '1300');
+    assert.equal(mobileButton.getAttribute('aria-expanded'), 'false');
+    const before = requests.length;
+    t.mock.timers.tick(400);
+    await tick();
+    assert.equal(requests.length, before);
+  } finally {
+    app.replaceChildren();
     delete window.matchMedia;
   }
 });
