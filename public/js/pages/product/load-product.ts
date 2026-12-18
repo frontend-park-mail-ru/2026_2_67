@@ -21,6 +21,7 @@ export async function fetchProduct(id: number): Promise<ApiProduct | null> {
 }
 
 export async function loadProduct(id: number): Promise<ApiProduct | null> {
+  if (!Number.isSafeInteger(id) || id <= 0) return null;
   try {
     const item = await fetchProduct(id);
     if (item) {

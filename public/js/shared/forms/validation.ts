@@ -5,12 +5,12 @@ const EMAIL_PATTERN = new RegExp('^' + EMAIL_LOCAL_PART + '@' + EMAIL_DOMAIN_LAB
 export function getEmailError(email: string): string {
   const [localPart] = email.split('@');
   return email.length <= 254 && localPart.length <= 64 && EMAIL_PATTERN.test(email)
-    ? '' : '\u0412\u0432\u0435\u0434\u0438\u0442\u0435 \u043a\u043e\u0440\u0440\u0435\u043a\u0442\u043d\u044b\u0439 email';
+    ? '' : 'Проверьте адрес почты';
 }
 
 export function getProfileEmailError(email: string, typeMismatch: boolean): string {
   if (/\p{Script=Cyrillic}/u.test(email)) return '\u0418\u0441\u043f\u043e\u043b\u044c\u0437\u0443\u0439\u0442\u0435 \u043b\u0430\u0442\u0438\u043d\u0441\u043a\u0438\u0435 \u0431\u0443\u043a\u0432\u044b \u0432 \u0430\u0434\u0440\u0435\u0441\u0435 \u043f\u043e\u0447\u0442\u044b';
-  return typeMismatch ? '\u0412\u0432\u0435\u0434\u0438\u0442\u0435 \u043a\u043e\u0440\u0440\u0435\u043a\u0442\u043d\u044b\u0439 email' : getEmailError(email);
+  return typeMismatch ? 'Проверьте адрес почты' : getEmailError(email);
 }
 
 export interface LoginFormValues {

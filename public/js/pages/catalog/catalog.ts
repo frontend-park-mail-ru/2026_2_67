@@ -438,7 +438,7 @@ export function renderCatalogPage(app: HTMLElement, sortBy = 'new'): void {
       empty.setAttribute('role', 'status');
       const title = document.createElement('h2');
       const message = document.createElement('p');
-      if (query && searchHasProducts === false) {
+      if (query && searchHasProducts === false && !appliedFilters.size) {
         title.textContent = `По запросу „${query.length > 50 ? `${query.slice(0, 49)}…` : query}“ ничего не нашли`;
         message.textContent = 'Проверьте написание или попробуйте другой запрос';
       } else if (advancedCatalog) {
@@ -450,7 +450,7 @@ export function renderCatalogPage(app: HTMLElement, sortBy = 'new'): void {
       empty.append(title);
       if (message.textContent) empty.append(message);
       grid.replaceChildren(empty);
-      if (query && searchHasProducts === false) {
+      if (query && searchHasProducts === false && !appliedFilters.size) {
         const home = document.createElement('a');
         home.href = '/';
         home.textContent = 'На главную';
@@ -491,7 +491,7 @@ export function renderCatalogPage(app: HTMLElement, sortBy = 'new'): void {
         } catch { return; }
     }
     if (signal.aborted || !page.isConnected) return;
-    const emptySearch = searchHasProducts === false;
+    const emptySearch = searchHasProducts === false && !appliedFilters.size;
     if (emptySearch && products.length === 0) void loadPopular();
     else { popularController?.abort(); popular.hidden = true; }
     const filters = page.querySelector<HTMLElement>('.catalog-page__filters');

@@ -20,7 +20,7 @@ export function productUrl(id: number, name: string): string {
 }
 
 export function productIdFromPath(pathname: string): number | null {
-  const match = /^\/products\/([1-9]\d*)(?:\/[a-z0-9]+(?:-[a-z0-9]+)*)?$/.exec(pathname);
+  const match = /^\/products\/(0|[1-9]\d*)(?:\/[a-z0-9]+(?:-[a-z0-9]+)*)?$/.exec(pathname);
   if (!match) return null;
   const id = Number(match[1]);
   return Number.isSafeInteger(id) ? id : null;
