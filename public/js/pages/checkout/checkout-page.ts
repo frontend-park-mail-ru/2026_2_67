@@ -17,6 +17,7 @@ interface AppliedPromo {
   code: string;
   saving: number;
   total: number;
+  totalWithoutPromo: number;
 }
 
 function readPromocodeError(result: unknown): string {
@@ -90,7 +91,8 @@ export function renderCheckoutPage(app: HTMLElement, onEmptyCart: () => void = (
   let appliedPromo: AppliedPromo | null = null;
   let previewTotal: number | null = null;
   let previewErrors = new Map<number, string>();
-  let availabilityConfirmed = false;
+  let basketSnapshot = '';
+  let previewVersion = 0;
   const cart = initCart(page, user?.userId, renderCheckout);
   pickupButton.disabled = !user?.userId;
 
@@ -101,6 +103,19 @@ export function renderCheckoutPage(app: HTMLElement, onEmptyCart: () => void = (
   function renderCheckout(): void {
     if (orderCompleted) {
       return;
+    }
+
+    const snapshot = JSON.stringify([cart.getItems(), cart.getDisplayTotal(), cart.isUpdating(), cart.getErrorMessage()]);
+    if (snapshot !== basketSnapshot) {
+      basketSnapshot = snapshot;
+      ++previewVersion;
+      previewTotal = null;
+      if (appliedPromo) showPromoStatus('Корзина изменилась. Примените промокод ещё раз');
+      appliedPromo = null;
+      previewErrors.clear();
+      if (selectedPickupPoint) {
+        orderStatus.textContent = 'Корзина изменилась. Проверьте сумму перед оформлением';
+      }
     }
 
     if (!cart.isUpdating() && shouldLeaveEmptyCheckout({
@@ -146,7 +161,7 @@ export function renderCheckoutPage(app: HTMLElement, onEmptyCart: () => void = (
       limitsStatus.textContent = `До минимальной суммы заказа не хватает ${formatMoney(amountMissing)}`;
     }
     limitsStatus.hidden = !limitsStatus.textContent;
-    submitButton.disabled = !user?.userId || !cart.canCheckout() || amountMissing > 0 || !selectedPickupPoint || checkingPromo || isSubmitting || !availabilityConfirmed || previewErrors.size > 0;
+    submitButton.disabled = !user?.userId || !cart.canCheckout() || amountMissing > 0 || !selectedPickupPoint || checkingPromo || isSubmitting || previewErrors.size > 0;
   }
 
   function showPromoStatus(message = '', error = false): void {
@@ -156,17 +171,20 @@ export function renderCheckoutPage(app: HTMLElement, onEmptyCart: () => void = (
 
   async function checkPreview(coordinates: PickupPoint, code = ''): Promise<AppliedPromo | null> {
     if (!user) throw new Error('Пользователь не найден');
-    availabilityConfirmed = false;
+    if (!cart.canUseCart() || cart.isUpdating() || cart.getErrorMessage()) {
+      throw new Error('Дождитесь загрузки корзины');
+    }
+    const version = ++previewVersion;
     const response = await authorizedFetch(`/buyers/${encodeURIComponent(user.userId)}/basket/preview`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ longitude: coordinates.longitude, latitude: coordinates.latitude, promocode: code }),
     });
     const result: unknown = await response.json().catch(() => ({}));
+    if (version !== previewVersion || !page.isConnected) throw new Error('Корзина изменилась во время проверки');
     const productErrors = response.status === 422 ? readPreviewProductErrors(result) : null;
     if (productErrors?.size) {
       previewErrors = productErrors;
-      availabilityConfirmed = false;
       renderCheckout();
       // Предупреждение об остатках показываем возле кнопки заказа.
       orderStatus.textContent = 'Некоторые товары недоступны. Проверьте корзину';
@@ -184,11 +202,10 @@ export function renderCheckoutPage(app: HTMLElement, onEmptyCart: () => void = (
       throw new Error('Сервер не вернул сумму со скидкой');
     }
     previewTotal = result.priceResult;
-    availabilityConfirmed = true;
     if (!code) return null;
     const saving = (Math.round(result.priceWithDiscount * 100) - Math.round(result.priceResult * 100)) / 100;
     if (saving <= 0) throw new PromocodeError('Промокод не даёт скидку на товары в корзине');
-    return { code, saving, total: result.priceResult };
+    return { code, saving, total: result.priceResult, totalWithoutPromo: result.priceWithDiscount };
   }
 
   promoInput.addEventListener('input', () => {
@@ -198,7 +215,7 @@ export function renderCheckoutPage(app: HTMLElement, onEmptyCart: () => void = (
 
   promoRemove.addEventListener('click', () => {
     if (promoRemove.disabled || !appliedPromo) return;
-    previewTotal = appliedPromo.total + appliedPromo.saving;
+    previewTotal = appliedPromo.totalWithoutPromo;
     appliedPromo = null;
     promoInput.value = '';
     showPromoStatus('Промокод удалён');
@@ -244,7 +261,6 @@ export function renderCheckoutPage(app: HTMLElement, onEmptyCart: () => void = (
       const map = showPickupMap(pickupMap, tileError, points, async (point) => {
         selectedPickupPoint = null;
         previewTotal = null;
-        availabilityConfirmed = false;
         orderStatus.textContent = '';
         orderStatus.classList.remove('checkout-page__order-status--error');
         pickupHint.hidden = false;
@@ -305,7 +321,6 @@ export function renderCheckoutPage(app: HTMLElement, onEmptyCart: () => void = (
     orderStatus.classList.remove('checkout-page__order-status--error');
     renderCheckout();
     try {
-      availabilityConfirmed = false;
       const previousTotal = previewTotal;
       const previousPromo = appliedPromo;
       appliedPromo = await checkPreview(selectedPickupPoint, previousPromo?.code);
@@ -345,7 +360,6 @@ export function renderCheckoutPage(app: HTMLElement, onEmptyCart: () => void = (
       if (error instanceof PromocodeError) {
         appliedPromo = null;
         previewTotal = null;
-        availabilityConfirmed = false;
         try {
           await checkPreview(selectedPickupPoint);
         } catch {

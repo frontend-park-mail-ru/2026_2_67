@@ -31,11 +31,8 @@ export function initCatalogFilters(page: HTMLElement, query: string, initial: UR
     const update = () => {
       const focused = list.contains(document.activeElement) ? document.activeElement : null;
       const rows = [...list.querySelectorAll<HTMLElement>('label')];
-      const selected = rows.filter((row) => row.querySelector<HTMLInputElement>('input')?.checked);
       rows.forEach((row, index) => {
-        const hidden = selected.length > 0
-          ? !row.querySelector<HTMLInputElement>('input')?.checked
-          : index >= visibleCount;
+        const hidden = index >= visibleCount && !row.querySelector<HTMLInputElement>('input')?.checked;
         row.toggleAttribute(`data-${extra}`, hidden);
         row.hidden = !expanded && hidden;
       });

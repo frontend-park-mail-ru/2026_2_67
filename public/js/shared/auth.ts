@@ -126,7 +126,7 @@ async function refreshAccessToken(): Promise<boolean> {
     });
     if (generation !== sessionGeneration) return false;
     if (!response.ok) {
-      clearSession();
+      if (response.status === 401 || response.status === 403) clearSession();
       return false;
     }
 
@@ -140,7 +140,6 @@ async function refreshAccessToken(): Promise<boolean> {
     saveSession({ accessToken: token, userId: undefined });
     return true;
   } catch {
-    if (generation === sessionGeneration) clearSession();
     return false;
   } finally {
     if (refreshController === controller) refreshController = null;
@@ -165,6 +164,7 @@ function refreshOnce(): Promise<boolean> {
  */
 export async function authorizedFetch(path: string, options: RequestInit = {}): Promise<Response> {
   if (accessToken && tokenIsExpired(accessToken) && !await refreshOnce()) {
+    if (accessToken) throw new Error('Не удалось обновить сессию. Попробуйте ещё раз');
     return new Response(null, { status: 401 });
   }
 
@@ -189,6 +189,7 @@ export async function authorizedFetch(path: string, options: RequestInit = {}): 
   if (await refreshOnce() && accessToken) {
     return send(accessToken);
   }
+  if (accessToken) throw new Error('Не удалось обновить сессию. Попробуйте ещё раз');
   return response;
 }
 
