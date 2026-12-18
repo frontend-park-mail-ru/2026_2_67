@@ -1,17 +1,22 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { productIdFromPath, productSlug, productUrl } from '../public/js/shared/product-url.ts';
+import { productRouteFromPath, productSlug, productUrl } from '../public/js/shared/product-url.ts';
 
-test('product URLs transliterate real Cyrillic names', () => {
-  assert.equal(productSlug('Сухой корм для кошек'), 'suhoy-korm-dlya-koshek');
-  assert.equal(productUrl(28, 'Сухой корм для кошек'), '/products/28/suhoy-korm-dlya-koshek');
-  assert.equal(productIdFromPath('/products/28/suhoy-korm-dlya-koshek'), 28);
+test('product URLs transliterate real Cyrillic names and keep the slug for validation', () => {
+  const name = 'Сухой корм для кошек';
+  assert.equal(productSlug(name), 'suhoy-korm-dlya-koshek');
+  assert.equal(productUrl(28, name), '/products/28/suhoy-korm-dlya-koshek');
+  assert.deepEqual(productRouteFromPath(productUrl(28, name)), { id: 28, slug: 'suhoy-korm-dlya-koshek' });
 });
 
-test('legacy product URLs and changed names still resolve by ID', () => {
-  assert.equal(productIdFromPath('/products/28'), 28);
-  assert.equal(productIdFromPath('/products/28/old-name'), 28);
-  assert.equal(productIdFromPath('/products/28/new-name'), 28);
-  assert.equal(productIdFromPath('/products/0/name'), null);
-  assert.equal(productIdFromPath('/products/28/name/extra'), null);
+test('the slug is required and malformed routes do not open a product', () => {
+  assert.equal(productRouteFromPath('/products/29'), null);
+  assert.equal(productRouteFromPath('/products/29/'), null);
+  assert.equal(productRouteFromPath('/products/0/name'), null);
+  assert.equal(productRouteFromPath('/products/28/name/extra'), null);
+});
+
+test('a name without letters or digits still produces a route with a matching slug', () => {
+  const name = '★';
+  assert.deepEqual(productRouteFromPath(productUrl(29, name)), { id: 29, slug: productSlug(name) });
 });

@@ -106,6 +106,27 @@ test('catalog link opens a product route without wrapping the cart button', asyn
   assert.equal(link?.contains(document.querySelector('.product-card__add-to-cart')), false);
 });
 
+test('product page checks the slug against the current API name before rendering', async () => {
+  const { productRouteFromPath } = await import('../public/js/shared/product-url.ts');
+  rememberProducts([{ ...product, name: 'Old name' }]);
+  detailProduct = { ...product, name: 'Туалетная вода Calvin Klein CK One' };
+  try {
+    for (const slug of ['old-name', 'any-text', 'tualetnaya-voda-calvin-klein-ck-one', 'old-name']) {
+      const route = productRouteFromPath(`/products/9/${slug}`);
+      await renderProductPage(app, route.id, () => {}, route.slug);
+      if (slug === 'tualetnaya-voda-calvin-klein-ck-one') {
+        assert.match(document.title, /Туалетная вода Calvin Klein CK One/);
+        assert.ok(app.querySelector('[data-detail-image]'));
+      } else {
+        assert.match(app.querySelector('[role="alert"]').textContent, /Название в ссылке не совпадает/);
+        assert.equal(app.querySelector('[data-detail-image]'), null);
+      }
+    }
+  } finally {
+    detailProduct = null;
+  }
+});
+
 test('gallery and price use the real catalog response', async () => {
   rememberProducts([product]);
   await renderProductPage(app, 9, () => {});

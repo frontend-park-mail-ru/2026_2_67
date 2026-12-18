@@ -13,7 +13,7 @@ import { initWinterMode, toggleWinterMode } from './components/winter-mode.js';
 import { getCurrentUser, logout, restoreSession } from './shared/auth.js';
 import { loadSettings } from './shared/onlineconf.js';
 import { requiresAuthentication } from './shared/route-guards.js';
-import { productIdFromPath } from './shared/product-url.js';
+import { productRouteFromPath } from './shared/product-url.js';
 
 function requireApp(): HTMLElement {
   const element = document.getElementById('app');
@@ -81,10 +81,10 @@ function renderCurrentRoute(): void {
     window.history.replaceState({}, '', '/login');
   }
 
-  const productId = productIdFromPath(window.location.pathname);
-  if (productId !== null) {
+  const productRoute = productRouteFromPath(window.location.pathname);
+  if (productRoute) {
     document.title = 'VibeMarket — Товар';
-    void renderProductPage(app, productId, navigate);
+    void renderProductPage(app, productRoute.id, navigate, productRoute.slug);
     void renderCategories(app);
     return;
   }
