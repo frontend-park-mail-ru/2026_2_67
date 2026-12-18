@@ -291,6 +291,15 @@ export function renderProfilePage(app: HTMLElement): void {
     newPasswordInput.focus();
   });
   newPasswordInput.addEventListener('input', updatePasswordRules);
+  const updatePasswordMatch = (): void => {
+    const mismatch = Boolean(confirmPasswordInput.value) && newPasswordInput.value !== confirmPasswordInput.value;
+    confirmPasswordInput.setAttribute('aria-invalid', String(mismatch));
+    if (mismatch || passwordMessage.textContent === 'Пароли не совпадают') {
+      passwordMessage.textContent = mismatch ? 'Пароли не совпадают' : '';
+    }
+  };
+  newPasswordInput.addEventListener('input', updatePasswordMatch);
+  confirmPasswordInput.addEventListener('input', updatePasswordMatch);
   applyPassword.addEventListener('click', async () => {
     if (applyPassword.disabled) return;
     passwordMessage.textContent = '';

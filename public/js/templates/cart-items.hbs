@@ -1,6 +1,6 @@
 {{#unless hideError}}
 {{#if errorMessage}}
-  <p class="cart-message" role="alert">{{errorMessage}}</p>
+  <p class="cart-message" role="alert">{{errorMessage}} <button type="button" data-cart-retry>Повторить загрузку</button></p>
 {{/if}}
 {{/unless}}
 {{#if updating}}

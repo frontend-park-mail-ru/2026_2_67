@@ -88,7 +88,7 @@ const server = createServer((request, response) => {
   }
 
   const requestedPath = (pathname === '/onlineconf' || pathname.startsWith('/onlineconf/')) && !pathname.includes('.') ? 'onlineconf/index.html'
-    : frontendRoutes.has(pathname) || /^\/products\/[1-9]\d*(?:\/[a-z0-9]+(?:-[a-z0-9]+)*)?$/.test(pathname) ? 'index.html' : pathname.replace(/^\/+/, '');
+    : frontendRoutes.has(pathname) || /^\/products\/(?:0|[1-9]\d*)(?:\/[a-z0-9]+(?:-[a-z0-9]+)*)?$/.test(pathname) ? 'index.html' : pathname.replace(/^\/+/, '');
   let filePath = resolve(publicDirectory, requestedPath);
   if (filePath !== publicDirectory && !filePath.startsWith(`${publicDirectory}${sep}`)) {
     response.writeHead(403).end('Forbidden');

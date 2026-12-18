@@ -117,6 +117,8 @@ export async function renderProductPage(app: HTMLElement, id: number, navigate: 
     const path = `/products/${id}/reviews`;
     let editing = false;
     let saving = false;
+    let hasDraft = false;
+    let draftEditing = false;
     let opened = 0;
     watchSettings(dialog, () => {
       if (editing || !dialog.open || saving || !publish || !error) return;
@@ -131,21 +133,24 @@ export async function renderProductPage(app: HTMLElement, id: number, navigate: 
       const current = ++opened;
       editing = Boolean(event.target.closest('[data-own-review]'));
       if (editing && !user) return;
-      form.reset();
-      highlightStars(0);
+      const restoreDraft = hasDraft && draftEditing === editing;
+      if (!restoreDraft) {
+        form.reset();
+        highlightStars(0);
+      }
       title.textContent = editing ? 'Ваш отзыв' : 'Написать отзыв';
       publish.textContent = editing ? 'Сохранить изменения' : 'Опубликовать отзыв';
-      publish.disabled = editing || !settings.reviewsEnabled;
-      text.disabled = editing;
-      rating.querySelectorAll('input').forEach((input) => { input.disabled = editing; });
+      publish.disabled = (editing && !restoreDraft) || !settings.reviewsEnabled;
+      text.disabled = editing && !restoreDraft;
+      rating.querySelectorAll('input').forEach((input) => { input.disabled = editing && !restoreDraft; });
       error.textContent = '';
-      if (editing) {
+      if (editing && !restoreDraft) {
         error.textContent = 'Загрузка отзыва…';
       } else if (!settings.reviewsEnabled) {
         error.textContent = 'Публикация отзывов временно недоступна';
       }
       dialog.showModal();
-      if (!editing || !user) return;
+      if (restoreDraft || !editing || !user) return;
       try {
         const response = await authorizedFetch(`${path}/${encodeURIComponent(user.userId)}`, { cache: 'no-store' });
         if (!response.ok) throw new Error();
@@ -188,6 +193,8 @@ export async function renderProductPage(app: HTMLElement, id: number, navigate: 
       error.textContent = '';
       publish.disabled = true;
       saving = true;
+      hasDraft = true;
+      draftEditing = editing;
       publish.textContent = editing ? 'Сохранение…' : 'Публикация…';
       form.setAttribute('aria-busy', 'true');
       text.disabled = true;
@@ -200,6 +207,7 @@ export async function renderProductPage(app: HTMLElement, id: number, navigate: 
         });
         if (!page.isConnected) return;
         if (response.ok) {
+          hasDraft = false;
           dialog.close();
           form.reset();
           highlightStars(0);
