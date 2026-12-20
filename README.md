@@ -55,3 +55,10 @@ Webpack собирает клиентские TypeScript ES-модули с Babe
 
 - [OpenSpec: спецификации проекта](openspec/README.md).
 - [Каталог](openspec/specs/catalog/spec.md), [формы авторизации](openspec/specs/auth-forms/spec.md), [оболочка приложения](openspec/specs/app-shell/spec.md).
+
+## Публикация через nginx
+
+При пуше в dev сервер выполняет `bash scripts/publish.sh` из корня проекта.
+Скрипт собирает dist и переключает ссылку `/opt/vibe/frontend/current` на новый каталог в releases.
+Пользователю деплоя нужна запись в `/opt/vibe/frontend`. Nginx монтирует родительский каталог только для чтения.
+Для локальной разработки доступны `npm start` и `server.js`.
