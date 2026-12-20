@@ -3,6 +3,7 @@ import { authorizedFetch, getCurrentUser } from '../../shared/auth.js';
 import { updateCartMarkup } from '../../components/cart/cart-dom.js';
 import { initCart } from '../../components/cart/cart.js';
 import { mapApiProduct } from '../../data/map-api-product.js';
+import { productSlug } from '../../shared/product-url.js';
 import { productCartControlsTemplate, productDetailTemplate, productPageTemplate } from '../../templates/templates.js';
 import { loadProduct } from './load-product.js';
 import { initProductReviews, productReviewsView } from './product-reviews.js';
@@ -44,7 +45,7 @@ function initProductBar(app: HTMLElement, header: HTMLElement, bar: HTMLElement,
 
 }
 
-export async function renderProductPage(app: HTMLElement, id: number, navigate: (path: string) => void): Promise<void> {
+export async function renderProductPage(app: HTMLElement, id: number, navigate: (path: string) => void, slug?: string): Promise<void> {
   const user = getCurrentUser();
   app.innerHTML = productPageTemplate({ user });
   const page = app.querySelector('.product-page');
@@ -59,11 +60,16 @@ export async function renderProductPage(app: HTMLElement, id: number, navigate: 
 
   let onCartChange = (_productId: number | null): void => {};
   const cart = initCart(page, user?.userId, (productId) => onCartChange(productId));
-  const product = await loadProduct(id);
+  // A link with a slug must be checked against a name returned by the API, not session storage.
+  const product = await loadProduct(id, slug === undefined);
   if (!page.isConnected) return;
-  if (!product) {
+  const hasWrongSlug = product && slug !== undefined && slug !== productSlug(product.name);
+  if (!product || hasWrongSlug) {
     document.title = 'VibeMarket — Товар недоступен';
-    body.innerHTML = '<div class="product-page__empty" role="alert"><h1>Не удалось открыть товар</h1><p>Сведения об этом товаре сейчас недоступны. Попробуйте найти его в каталоге</p><a href="/" data-page="catalog">Перейти в каталог</a></div>';
+    const message = hasWrongSlug
+      ? 'Название в ссылке не совпадает с названием товара'
+      : 'Сведения об этом товаре сейчас недоступны. Попробуйте найти его в каталоге';
+    body.innerHTML = `<div class="product-page__empty" role="alert"><h1>Не удалось открыть товар</h1><p>${message}</p><a href="/" data-page="catalog">Перейти в каталог</a></div>`;
     body.setAttribute('aria-busy', 'false');
     return;
   }
