@@ -258,10 +258,11 @@ a:focus-visible, button:focus-visible {
   margin: 0;
   color: var(--vm-muted);
 }
-.site-header__category-arrow {
+.site-header__category .site-header__category-arrow {
+  --carousel-arrow-size: 32px;
+  flex: none;
   margin-left: auto;
-  color: var(--vm-muted);
-  font-size: 20px;
+  cursor: inherit;
 }
 /* Отдельная строка категорий отключена.
 .site-header__category-strip {
