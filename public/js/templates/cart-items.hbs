@@ -28,7 +28,7 @@
                 <input class="cart-item__quantity" type="number" min="1" max="99" value="{{quantity}}" aria-label="Количество товара {{title}}" />
                 <button class="cart-item__increase" type="button" aria-label="Увеличить количество товара {{title}}"{{#if increaseDisabled}} disabled{{else}}{{#unless ../canUseCart}} disabled{{/unless}}{{/if}}>+</button>
               </div>
-              <button class="cart-item__remove" type="button" aria-label="Удалить товар {{title}} из корзины"{{#unless ../canUseCart}} disabled{{/unless}}>Удалить</button>
+              <button class="cart-item__remove" type="button" aria-label="Удалить товар {{title}} из корзины"{{#unless ../canUseCart}} disabled{{/unless}}{{#if ../useRemoveIcon}} title="Удалить из корзины"{{/if}}>{{#if ../useRemoveIcon}}<img class="cart-item__remove-icon" src="/images/cart-remove.png" width="24" height="24" alt="" />{{else}}Удалить{{/if}}</button>
               {{#if stockWarning}}<span class="cart-item__stock-warning" role="status">{{stockWarning}}</span>{{/if}}
             </div>
           {{/if}}

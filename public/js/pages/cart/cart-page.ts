@@ -59,6 +59,7 @@ export function renderCartPage(app: HTMLElement): void {
       updating: cart.isUpdating(),
       errorMessage: cart.getErrorMessage(),
       canUseCart: cart.canUseCart(),
+      useRemoveIcon: true,
     }));
     count.textContent = cart.getDisplayCount();
     const signature = JSON.stringify(cart.getItems().map(({ id, quantity, unitPrice }) => [id, quantity, unitPrice]));
