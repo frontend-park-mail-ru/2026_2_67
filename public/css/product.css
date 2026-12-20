@@ -24,6 +24,7 @@
   display: grid;
   place-items: center;
   min-height: 400px;
+  overflow: hidden;
   border-radius: var(--corner-radius);
   background: var(--vm-subtle);
 }
