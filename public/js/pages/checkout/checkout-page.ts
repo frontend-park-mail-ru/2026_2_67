@@ -96,6 +96,7 @@ export function renderCheckoutPage(app: HTMLElement, onEmptyCart: () => void = (
   const pickupMap = requireElement(page, '.checkout-page__pickup-map');
   const tileError = requireElement(page, '.checkout-page__map-error');
   const submitButton = requireButton(page, '.checkout-page__submit');
+  const submitPickupHint = requireElement(page, '#checkout-submit-pickup-hint');
   const orderStatus = requireElement(page, '.checkout-page__order-status');
   const limitsStatus = document.createElement('p');
   limitsStatus.className = 'checkout-page__order-status';
@@ -203,6 +204,9 @@ export function renderCheckoutPage(app: HTMLElement, onEmptyCart: () => void = (
       limitsStatus.textContent = `До минимальной суммы заказа не хватает ${formatMoney(amountMissing)}`;
     }
     limitsStatus.hidden = !limitsStatus.textContent;
+    submitPickupHint.hidden = !!selectedPickupPoint;
+    const pickupHintText = checkingPickup ? 'Проверяем пункт выдачи…' : 'Сначала выберите пункт выдачи';
+    if (submitPickupHint.textContent !== pickupHintText) submitPickupHint.textContent = pickupHintText;
     submitButton.disabled = !user?.userId || !cart.canCheckout() || amountMissing > 0 || !selectedPickupPoint || checkingPromo || isSubmitting || previewErrors.size > 0;
   }
 

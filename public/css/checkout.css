@@ -383,8 +383,10 @@
 }
 
 .checkout-page__submit:disabled {
+  border-color: var(--vm-border);
+  background: var(--vm-subtle);
+  color: var(--vm-muted);
   cursor: not-allowed;
-  opacity: 0.6;
 }
 
 .checkout-page__order-status {

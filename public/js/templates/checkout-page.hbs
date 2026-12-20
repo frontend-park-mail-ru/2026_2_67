@@ -49,8 +49,9 @@
           <span>Итого</span>
           <strong class="checkout-page__total-price"></strong>
         </div>
-        <button class="checkout-page__submit" type="button" disabled>Оформить заказ</button>
+        <button class="checkout-page__submit" type="button" aria-describedby="checkout-submit-pickup-hint" disabled>Оформить заказ</button>
         <p class="checkout-page__order-status" role="status"></p>
+        <p id="checkout-submit-pickup-hint" class="checkout-page__order-status">Сначала выберите пункт выдачи</p>
         <a class="checkout-page__orders-link" href="/orders" data-page="orders" hidden>Посмотреть мои заказы</a>
       </aside>
     </div>

@@ -92,6 +92,9 @@ test('checkout validates, applies, removes and rechecks a manually entered promo
   assert.equal(saving.textContent, `−${formatMoney(150)}`);
   assert.equal(total.textContent, formatMoney(1350));
   assert.equal(order.disabled, true);
+  const submitPickupHint = el('#checkout-submit-pickup-hint');
+  assert.equal(submitPickupHint.hidden, false);
+  assert.equal(submitPickupHint.textContent, 'Сначала выберите пункт выдачи');
   assert.equal(input.disabled, true);
   el('.checkout-page__pickup-button').click();
   await tick();
@@ -104,6 +107,7 @@ test('checkout validates, applies, removes and rechecks a manually entered promo
   assert.equal(el('.checkout-page__promo-remove').disabled, true);
   await tick();
   assert.equal(marker.getAttribute('aria-pressed'), 'true');
+  assert.equal(submitPickupHint.hidden, true);
   assert.deepEqual(previewBodies.at(-1), { longitude: 37.6, latitude: 55.8, promocode: 'GOOD' });
   assert.equal(total.textContent, formatMoney(1350));
   el('.checkout-page__promo-remove').click();
