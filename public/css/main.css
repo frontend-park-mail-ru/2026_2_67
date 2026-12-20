@@ -2040,11 +2040,11 @@ a:focus-visible, button:focus-visible {
   width: min(480px, calc(100vw - 32px));
   height: min(260px, calc(100dvh - 32px));
 }
-#profile-phone-dialog,
-#profile-phone-dialog .profile-edit-dialog__content {
-  height: auto;
+#profile-phone-dialog {
+  height: fit-content;
 }
 #profile-phone-dialog .profile-edit-dialog__content {
+  height: auto;
   overflow: visible;
 }
 .profile-edit-dialog__fields--single {
