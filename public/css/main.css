@@ -2011,6 +2011,18 @@ a:focus-visible, button:focus-visible {
     grid-template-columns: 1fr;
   }
 }
+.profile-edit-dialog--personal {
+  width: min(640px, calc(100vw - 32px));
+}
+:is(.profile-edit-dialog--personal, .profile-edit-dialog--contact) .profile-edit-dialog__field {
+  align-content: start;
+  min-width: 0;
+}
+:is(.profile-edit-dialog--personal, .profile-edit-dialog--contact) .profile-edit-dialog__error {
+  display: block;
+  min-block-size: 2lh;
+  overflow-wrap: anywhere;
+}
 .profile-edit-dialog--personal .profile-edit-dialog__content {
   height: auto;
   max-height: calc(100dvh - 34px);
