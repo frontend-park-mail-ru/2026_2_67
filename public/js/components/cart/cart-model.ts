@@ -8,6 +8,7 @@ export interface CartItem {
   price: string;
   unitPrice: number;
   quantity: number;
+  category?: string;
 }
 
 export interface CartModel {
@@ -19,6 +20,7 @@ export function mapBasket(basket: BasketResponse): CartModel {
   return {
     items: basket.basketProducts.map((product) => ({
       id: product.id,
+      category: product.category,
       title: product.name,
       image: product.pictureUrl,
       price: formatMoney(product.priceResult * product.count),

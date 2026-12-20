@@ -10,7 +10,7 @@ const publicDirectory = resolve(staticRoot);
 const faviconPath = resolve(publicDirectory, staticRoot === 'dist' ? 'favicon.ico' : 'images/favicon.ico');
 const backendUrl = 'http://localhost:8080';
 const onlineConfUrl = process.env.ONLINECONF_URL || 'http://localhost:8025';
-const frontendRoutes = new Set(['/', '/login', '/signup', '/profile', '/cart', '/checkout', '/orders']);
+const frontendRoutes = new Set(['/', '/login', '/signup', '/profile', '/cart', '/checkout', '/orders', '/promocodes', '/recommendations']);
 const contentTypes = {
   '.css': 'text/css; charset=utf-8',
   '.hbs': 'text/plain; charset=utf-8',

@@ -33,6 +33,44 @@
       <button class="site-header__mobile-catalog" type="button" data-catalog-toggle aria-label="Каталог" aria-controls="catalog-menu" aria-expanded="false"><span aria-hidden="true">☰</span><span>Каталог</span></button>
       <button class="site-header__icon site-header__icon--cart" type="button" aria-label="Корзина" aria-controls="cart-panel" aria-expanded="false"><span class="site-header__icon-image"><img src="/images/02-cart (1).svg" alt="" /><span class="site-header__cart-count" aria-hidden="true" hidden></span></span></button>
       {{#if user}}
+      <details class="notifications" data-notifications>
+        <summary class="site-header__icon site-header__icon--link" aria-label="Уведомления">
+          <span class="site-header__icon-image"><img src="/images/03-bell (1).svg" alt="" /><span class="site-header__notification-count" data-unread-badge aria-hidden="true" hidden></span></span>
+          <span class="notifications__label" aria-hidden="true">Уведомления</span>
+        </summary>
+        <div class="notifications__panel">
+          <div class="notifications__heading">
+            <h2>Уведомления</h2>
+            <details class="notifications__menu" data-notifications-menu>
+              <summary aria-label="Управление уведомлениями">⋯</summary>
+              <div>
+                <button type="button" data-notifications-read-all>Отметить все прочитанными</button>
+                <button type="button" data-notifications-clear="read">Удалить прочитанные</button>
+                <button type="button" data-notifications-clear="all">Очистить все уведомления</button>
+              </div>
+            </details>
+            <button type="button" data-notifications-close aria-label="Закрыть уведомления">×</button>
+          </div>
+          <div class="notifications__tabs" role="group" aria-label="Показать уведомления">
+            <button type="button" data-notifications-filter="all" aria-pressed="true">Все</button>
+            <button type="button" data-notifications-filter="unread" aria-pressed="false">Непрочитанные</button>
+          </div>
+          <div class="notifications__scroll">
+            <p data-notifications-status role="status"></p>
+            <button type="button" data-notifications-retry hidden>Повторить</button>
+            <ul data-notifications-list></ul>
+            <button type="button" data-notifications-more hidden>Показать ещё</button>
+          </div>
+          <div class="notifications__undo" data-notifications-undo hidden>
+            Уведомление удалено <button type="button" data-notifications-restore>Отменить</button>
+          </div>
+          <div class="notifications__confirm" data-notifications-confirm hidden>
+            <strong>Очистить все уведомления?</strong>
+            <button type="button" data-notifications-confirm-clear>Очистить</button>
+            <button type="button" data-notifications-cancel-clear>Отмена</button>
+          </div>
+        </div>
+      </details>
       <a class="site-header__icon site-header__icon--link site-header__icon--orders" href="/orders" data-page="orders" aria-label="Заказы"{{#if isOrders}} aria-current="page"{{/if}}><span class="site-header__icon-image"><img src="/images/04-orders (1).svg" alt="" /></span></a>
       <div class="site-header__profile-wrap">
         <a class="site-header__icon site-header__icon--link site-header__icon--logged-in" href="/profile" data-page="profile" aria-label="Личный профиль: {{user.headerName}}" title="{{user.headerName}}"{{#if isProfile}} aria-current="page"{{/if}}>

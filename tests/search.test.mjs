@@ -31,6 +31,7 @@ let categoryRequests = 0;
 globalThis.fetch = async (url, options = {}) => {
   const path = String(url);
   if (path.startsWith('file:')) return new Response(readFileSync(new URL(path), 'utf8'));
+  if (path.startsWith('/api/v1/products/recommendations')) return Response.json({ products: [] });
   requests.push({ path, options });
   if (path === '/api/v1/categories/') {
     categoryRequests += 1;
@@ -77,7 +78,7 @@ test('suggestions show distinct sellers and reserve image slots', async (t) => {
   assert.ok(links[1].querySelector('.site-header__suggestion-picture'));
 });
 
-test('debounce, minimum length, errors and retry with cached categories', async (t) => {
+test('debounce, minimum length, errors and retry across suggestion endpoints', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   input('т');
   t.mock.timers.tick(400);
@@ -91,10 +92,12 @@ test('debounce, minimum length, errors and retry with cached categories', async 
   await tick();
   assert.match(app.textContent, /Не удалось загрузить товары/);
   assert.match(app.textContent, /Не удалось загрузить категории/);
-  assert.equal(requests[0].path, '/api/v1/products?query=%D1%82%D0%B5%D0%BB&limit=5');
+  assert.equal(requests[0].path, '/api/v1/products/search?query=%D1%82%D0%B5%D0%BB&limit=5');
   assert.equal(requests[0].options.credentials, 'include');
   categoriesFail = false;
-  productResponse = () => Response.json({ products: Array.from({ length: 7 }, (_, i) => ({ id: i + 1, name: '<img src=x>' })) });
+  productResponse = (path) => Response.json(path.includes('/categories/search')
+    ? { categories: ['Телефоны', 'Телевизоры', 'Телеаксессуары'].map((category, i) => ({ id: i + 1, category })) }
+    : { products: Array.from({ length: 5 }, (_, i) => ({ id: i + 1, name: '<img src=x>' })) });
   input('теле');
   t.mock.timers.tick(400);
   await tick();
@@ -106,17 +109,18 @@ test('debounce, minimum length, errors and retry with cached categories', async 
   assert.equal(app.querySelector('[data-category]').dataset.category, 'Телефоны');
   await getCategories();
   await getCategories();
-  assert.equal(categoryRequests, 2);
+  assert.equal(categoryRequests, 1);
 });
 
 test('late responses cannot replace a newer query or reopen a dismissed panel', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   let resolveOld;
-  productResponse = () => new Promise((resolve) => { resolveOld = resolve; });
+  productResponse = (path) => path.includes('/products/search')
+    ? new Promise((resolve) => { resolveOld = resolve; }) : Response.json({ categories: [], sellers: [] });
   input('старый');
   t.mock.timers.tick(400);
   await tick();
-  productResponse = () => Response.json({ products: [{ id: 9, name: 'Новый' }] });
+  productResponse = () => Response.json({ products: [{ id: 9, name: 'Новый' }], categories: [], sellers: [] });
   const field = input('новый');
   assert.equal(requests[0].options.signal.aborted, true);
   t.mock.timers.tick(400);
@@ -156,7 +160,9 @@ test('pending search hides empty sections and categories can appear before produ
   t.mock.timers.enable({ apis: ['setTimeout'] });
   categoriesFail = false;
   let resolveProducts;
-  productResponse = () => new Promise((resolve) => { resolveProducts = resolve; });
+  productResponse = (path) => path.includes('/products/search')
+    ? new Promise((resolve) => { resolveProducts = resolve; })
+    : Response.json({ categories: [{ id: 1, category: 'Телефоны' }], sellers: [] });
   input('тел');
   const panel = app.querySelector('.site-header__suggestions');
   assert.equal(panel.hidden, true);
@@ -174,7 +180,7 @@ test('pending search hides empty sections and categories can appear before produ
 test('suggestions highlight text and keyboard navigation works across independent sections', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   categoriesFail = false;
-  productResponse = () => Response.json({ products: [{ id: 9, name: 'Телефон' }] });
+  productResponse = () => Response.json({ products: [{ id: 9, name: 'Телефон' }], categories: [{ id: 1, category: 'Телефоны' }], sellers: [] });
   const field = input('тел');
   field.focus();
   t.mock.timers.tick(400);
@@ -218,10 +224,10 @@ test('catalog sends query with category, cursor and retry, without local filteri
   await tick();
   assert.ok(requests.slice(requestsBeforeRetry).some(({ path }) =>
     new URL(path, window.location.origin).searchParams.get('query') === 'телефон'));
-  assert.match(app.querySelector('.catalog-page__grid').textContent, /По запросу „телефон“ ничего не нашли/);
+  assert.match(app.querySelector('.catalog-page__grid').textContent, /Товары не найдены.*Сбросить фильтры/);
 });
 
-test('empty search shows separate purchasable popular cards without changing result count', async () => {
+test('empty search shows popular products separately from the empty results', async () => {
   window.history.replaceState({}, '', '/?query=missing');
   productResponse = (path) => Response.json({ products: path.includes('sortBy=buy-count')
     ? [{ id: 8, name: 'Популярный', pictureUrls: [], priceResult: 100, availableCount: 2, rating: 0, reviewsCount: 0 },
@@ -231,7 +237,8 @@ test('empty search shows separate purchasable popular cards without changing res
   await tick();
   assert.equal(app.querySelectorAll('.catalog-page__popular [data-product-card]').length, 1);
   assert.match(app.querySelector('.catalog-page__popular').textContent, /Популярный/);
-  assert.match(app.querySelector('[data-product-count]').textContent, /0/);
+  assert.equal(app.querySelector('[data-product-count]'), null);
+  assert.equal(app.querySelectorAll('.catalog-page__results > .catalog-page__grid [data-product-card]').length, 0);
   assert.equal(requests.filter(({ path }) => path.includes('sortBy=buy-count')).length, 1);
 });
 
@@ -254,7 +261,8 @@ test('popular products paginate independently without duplicate requests or card
   assert.equal(new URL(popularRequests.at(-1).path, window.location.origin).searchParams.get('cursor'), 'next');
   assert.equal(app.querySelectorAll('.catalog-page__popular [data-product-card]').length, 2);
   assert.equal(more.hidden, true);
-  assert.match(app.querySelector('[data-product-count]').textContent, /0/);
+  assert.equal(app.querySelector('[data-product-count]'), null);
+  assert.equal(app.querySelectorAll('.catalog-page__results > .catalog-page__grid [data-product-card]').length, 0);
   app.querySelector('[data-sort-by="asc-price"]').click();
   await tick();
   assert.equal(requests.filter(({ path }) => path.includes('sortBy=buy-count')).length, popularRequests.length);
@@ -294,7 +302,7 @@ test('catalog observer appends once, deduplicates ids and stops at a repeated cu
 
 test('focus stays within suggestions, Escape preserves input, and a replaced header works', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
-  productResponse = () => Response.json({ products: [{ id: 9, name: 'Телефон' }] });
+  productResponse = () => Response.json({ products: [{ id: 9, name: 'Телефон' }], categories: [{ id: 1, category: 'Телефоны' }], sellers: [] });
   const field = input('тел');
   field.focus();
   t.mock.timers.tick(400);

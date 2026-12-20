@@ -1,3 +1,4 @@
+import { initPromoChooser, savedPromo, savePromo } from '../../components/promocodes/promocodes.js';
 import { initCart } from '../../components/cart/cart.js';
 import { updateCartMarkup } from '../../components/cart/cart-dom.js';
 import { authorizedFetch, getCurrentUser } from '../../shared/auth.js';
@@ -84,6 +85,16 @@ export function renderCheckoutPage(app: HTMLElement, onEmptyCart: () => void = (
   limitsStatus.className = 'checkout-page__order-status';
   limitsStatus.setAttribute('role', 'status');
   orderStatus.after(limitsStatus);
+  promoInput.value = savedPromo(user?.userId);
+  initPromoChooser(promoForm, (code) => {
+    if (appliedPromo?.code === code || checkingPromo || isSubmitting) return;
+    if (appliedPromo) previewTotal = appliedPromo.totalWithoutPromo;
+    appliedPromo = null;
+    savePromo(user?.userId);
+    promoInput.value = code;
+    renderCheckout();
+    if (selectedPickupPoint) promoForm.dispatchEvent(new Event('submit', { cancelable: true }));
+  }, () => new Set(cart.getItems().map((item) => item.category ?? '')));
   let selectedPickupPoint: PickupPoint | null = null;
   let orderCompleted = false;
   let isSubmitting = false;
@@ -218,6 +229,7 @@ export function renderCheckoutPage(app: HTMLElement, onEmptyCart: () => void = (
     previewTotal = appliedPromo.totalWithoutPromo;
     appliedPromo = null;
     promoInput.value = '';
+    savePromo(user?.userId);
     showPromoStatus('Промокод удалён');
     renderCheckout();
     promoInput.focus();
@@ -235,6 +247,7 @@ export function renderCheckoutPage(app: HTMLElement, onEmptyCart: () => void = (
     try {
       appliedPromo = await checkPreview(selectedPickupPoint, code);
       promoInput.value = code;
+      savePromo(user?.userId, code);
       showPromoStatus('Промокод применён');
     } catch (error) {
       showPromoStatus(error instanceof PromocodeError || error instanceof ProductsUnavailableError
@@ -268,10 +281,15 @@ export function renderCheckoutPage(app: HTMLElement, onEmptyCart: () => void = (
         pickupStatus.textContent = 'Проверяем выбранный пункт выдачи...';
         try {
           try {
-            appliedPromo = await checkPreview(point, appliedPromo?.code);
+            appliedPromo = await checkPreview(point, promoInput.value.trim());
+            if (appliedPromo) {
+              savePromo(user?.userId, appliedPromo.code);
+              showPromoStatus('Промокод применён');
+            }
           } catch (error) {
             if (!(error instanceof PromocodeError)) throw error;
             appliedPromo = null;
+            savePromo(user?.userId);
             showPromoStatus(error.message, true);
             await checkPreview(point);
           }
@@ -349,6 +367,7 @@ export function renderCheckoutPage(app: HTMLElement, onEmptyCart: () => void = (
       }
 
       orderCompleted = true;
+      savePromo(user?.userId);
       promoForm.hidden = true;
       orderStatus.textContent = `Заказ №${result.orderId} оформлен`;
       requireElement(page, '.checkout-page__orders-link').hidden = false;

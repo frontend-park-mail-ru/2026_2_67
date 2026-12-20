@@ -22,6 +22,7 @@ let patchFails = false;
 let validityUnavailable = [];
 let validityFails = false;
 let pendingPost = null;
+let rejectedPost;
 let pendingPatch = null;
 let detailProduct = null;
 let catalogPages = null;
@@ -31,6 +32,7 @@ const product = { id: 9, name: 'Speaker', pictureUrls: ['/one.jpg', '/two.jpg'],
 globalThis.fetch = async (url, options = {}) => {
   const path = String(url);
   if (path.startsWith('file:')) return new Response(readFileSync(new URL(path), 'utf8'));
+  if (/\/(recommendations|similar|together)\?/.test(path)) return Response.json({ products: [] });
   requests.push({ path, options });
   if (path.endsWith('/auth/login')) return Response.json({ accessToken: token, userId: 42 });
   if (path.endsWith('/profile')) return Response.json({ name: 'Покупатель' });
@@ -47,6 +49,7 @@ globalThis.fetch = async (url, options = {}) => {
   }
   if (path.endsWith('/basket/products') && options.method === 'POST') {
     if (pendingPost) await pendingPost;
+    if (rejectedPost !== undefined) return new Response(rejectedPost, { status: 422 });
     const body = JSON.parse(options.body);
     basket = [{ id: body.productId, category: '', name: product.name, pictureUrl: product.pictureUrls[0],
       price: product.priceResult, discount: 0, priceResult: product.priceResult, count: body.count }];
@@ -71,6 +74,7 @@ globalThis.fetch = async (url, options = {}) => {
 const { productUrl } = await import('../public/js/shared/product-url.ts');
 Handlebars.registerHelper('productUrl', productUrl);
 const { loadTemplates } = await import('../public/js/templates/templates.ts');
+const { clearStockState } = await import('../public/js/components/cart/stock-state.ts');
 const { rememberProducts } = await import('../public/js/data/product-session.ts');
 const { renderProductPage } = await import('../public/js/pages/product/product-page.ts');
 const { renderCatalogPage } = await import('../public/js/pages/catalog/catalog.ts');
@@ -85,14 +89,25 @@ const tick = () => new Promise((resolve) => setImmediate(resolve));
 
 test.beforeEach((t) => {
   t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  clearStockState();
+  basketFails = false;
   requests.length = 0;
   basket = [];
   validityUnavailable = [];
   validityFails = false;
   patchFails = false;
   pendingPost = null;
+  rejectedPost = undefined;
+  detailProduct = null;
   pendingPatch = null;
 });
+
+const purchaseControl = (selector) => app.querySelector(`.product-page__purchase [data-product-cart] ${selector}`);
+function changeDetailQuantity(count) {
+  const input = purchaseControl('.product-card__quantity');
+  input.value = String(count);
+  input.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+}
 
 test.afterEach(() => {
   app.replaceChildren();
@@ -125,6 +140,27 @@ test('product page checks the slug against the current API name before rendering
   } finally {
     detailProduct = null;
   }
+});
+
+test('catalog and product gallery use the recommendation arrows and omit them for one photo', async () => {
+  renderCatalogPage(app);
+  await tick();
+  const carouselArrows = document.querySelectorAll('.recommendations__actions .carousel-arrow');
+  const catalogArrows = document.querySelectorAll('[data-product-card] .carousel-arrow');
+  const labels = (arrows) => [...arrows].map((arrow) => arrow.textContent.trim());
+  assert.deepEqual(labels(carouselArrows), ['‹', '›']);
+  assert.deepEqual(labels(catalogArrows), labels(carouselArrows));
+  document.querySelector('[data-image-next]').click();
+  assert.match(document.querySelector('[data-product-image]').src, /two.jpg$/);
+
+  detailProduct = product;
+  await renderProductPage(app, 9, () => {});
+  assert.deepEqual(labels(document.querySelectorAll('.product-page__gallery .carousel-arrow')), labels(carouselArrows));
+
+  detailProduct = { ...product, pictureUrls: ['/one.jpg'] };
+  await renderProductPage(app, 9, () => {});
+  assert.ok(document.querySelector('.product-page__main-image img'));
+  assert.equal(document.querySelector('.product-page__gallery .carousel-arrow'), null);
 });
 
 test('gallery and price use the real catalog response', async () => {
@@ -178,15 +214,14 @@ test('gallery animates photo changes unless reduced motion is requested', async 
 test('price stays at the backend unit price when quantity changes', async () => {
   await renderProductPage(app, 9, () => {});
   await tick();
-  const quantity = document.querySelector('[data-quantity]');
   const shown = () => document.querySelector('.product-page__price').textContent;
   assert.match(shown(), /85,49/);
-  document.querySelector('[data-quantity-plus]').click();
+  purchaseControl('.product-card__add-to-cart').click();
+  purchaseControl('.product-card__increase').click();
   assert.match(shown(), /85,49/);
-  document.querySelector('[data-quantity-minus]').click();
-  assert.match(shown(), /85,49/);
-  quantity.value = '3';
-  quantity.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+  purchaseControl('.product-card__decrease').click();
+  changeDetailQuantity(3);
+  assert.equal(purchaseControl('.product-card__quantity').value, '3');
   assert.match(shown(), /85,49/);
 });
 
@@ -215,27 +250,21 @@ test('catalog fallback follows real cursors to find an uncached product', async 
 });
 
 test('add to cart applies optimistically and debounces the request', async (t) => {
-  basket = [];
   const destinations = [];
-  renderProductPage(app, 9, (path) => destinations.push(path));
+  await renderProductPage(app, 9, (path) => destinations.push(path));
   await tick();
-  const quantity = document.querySelector('[data-quantity]');
-  quantity.value = '2';
-  quantity.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
   let release;
   pendingPost = new Promise((resolve) => { release = resolve; });
-  const before = requests.filter((request) => request.path.endsWith('/basket/products') && request.options.method === 'POST').length;
-  document.querySelector('[data-detail-add]').click();
-  document.querySelector('[data-detail-add]').click();
+  const posts = () => requests.filter(({ options }) => options.method === 'POST');
+  purchaseControl('.product-card__add-to-cart').click();
+  purchaseControl('.product-card__increase').click();
   assert.equal(document.querySelector('.site-header__cart-count').textContent, '2');
   t.mock.timers.tick(499);
   await tick();
-  assert.deepEqual(destinations, []);
-  assert.equal(requests.filter((request) => request.path.endsWith('/basket/products') && request.options.method === 'POST').length, before);
-  t.mock.timers.tick(201);
+  assert.equal(posts().length, 0);
+  t.mock.timers.tick(1);
   await tick();
-  await tick();
-  assert.equal(requests.filter((request) => request.path.endsWith('/basket/products') && request.options.method === 'POST').length, before + 1);
+  assert.deepEqual(posts().map(({options}) => JSON.parse(options.body)), [{ productId: 9, count: 2 }]);
   release();
   pendingPost = null;
   await tick();
@@ -247,66 +276,56 @@ test('PATCH 422 rolls back the optimistic quantity; retry recovers basket loadin
   basket = [{ id: 9, category: '', name: product.name, pictureUrl: product.pictureUrls[0],
     price: product.priceResult, discount: 0, priceResult: product.priceResult, count: 2 }];
   patchFails = true;
-  const destinations = [];
-  await renderProductPage(app, 9, (path) => destinations.push(path));
+  await renderProductPage(app, 9, () => {});
   await tick();
-  const quantity = document.querySelector('[data-quantity]');
-  assert.equal(quantity.value, '2');
-  quantity.value = '13';
-  quantity.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
-  const before = requests.filter((request) => request.path.endsWith('/basket/products/9') && request.options.method === 'PATCH').length;
-  document.querySelector('[data-detail-add]').click();
-  assert.equal(quantity.value, '13');
-  t.mock.timers.tick(501);
-  await tick();
-  assert.equal(basket[0].count, 2);
-  assert.match(document.querySelector('[data-detail-message]').textContent, /наличии/);
-  assert.equal(document.querySelector('[data-detail-add]').disabled, true);
-  document.querySelector('[data-detail-add]').click();
+  assert.equal(purchaseControl('.product-card__quantity').value, '2');
+  changeDetailQuantity(3);
+  assert.equal(purchaseControl('.product-card__quantity').value, '3');
   t.mock.timers.tick(500);
   await tick();
-  assert.equal(requests.filter((request) => request.path.endsWith('/basket/products/9') && request.options.method === 'PATCH').length, before + 1);
-  document.querySelector('[data-quantity-minus]').click();
-  assert.equal(quantity.value, '12');
-  assert.equal(document.querySelector('[data-detail-add]').disabled, false);
-  assert.equal(document.querySelector('[data-quantity-plus]').disabled, true);
-  assert.equal(document.querySelector('[data-detail-message]').textContent, '');
-  assert.match(document.querySelector('.product-page__price').textContent, /1\s?025,88/);
-  assert.deepEqual(destinations, []);
+  assert.equal(basket[0].count, 2);
+  assert.equal(purchaseControl('.product-card__quantity').value, '2');
+  assert.match(app.querySelector('[data-detail-message]').textContent, /наличии/);
+  assert.equal(purchaseControl('.product-card__increase').disabled, true);
+  purchaseControl('.product-card__increase').click();
+  t.mock.timers.tick(500);
+  await tick();
+  assert.equal(requests.filter(({ options }) => options.method === 'PATCH').length, 1);
+  assert.match(app.querySelector('.product-page__price').textContent, /85,49/);
   patchFails = false;
   basketFails = true;
   await renderProductPage(app, 9, () => {});
   await tick();
-  assert.equal(document.querySelector('[data-detail-retry]').hidden, false);
+  assert.equal(app.querySelector('[data-detail-retry]').hidden, false);
   basketFails = false;
-  document.querySelector('[data-detail-retry]').click();
+  app.querySelector('[data-detail-retry]').click();
   await tick();
-  assert.equal(document.querySelector('[data-detail-retry]').hidden, true);
+  assert.equal(app.querySelector('[data-detail-retry]').hidden, true);
 });
 
-test('pending PATCH cannot duplicate and badge waits for confirmed basket', async (t) => {
+test('pending PATCH is serialized and the badge shows the optimistic quantity', async (t) => {
   basket = [{ id: 9, category: '', name: product.name, pictureUrl: product.pictureUrls[0],
     price: product.priceResult, discount: 0, priceResult: product.priceResult, count: 2 }];
   const destinations = [];
   await renderProductPage(app, 9, (path) => destinations.push(path));
   await tick();
-  assert.equal(document.querySelector('[data-quantity]').value, '2');
-  document.querySelector('[data-quantity-plus]').click();
   let release;
   pendingPatch = new Promise((resolve) => { release = resolve; });
-  const before = requests.filter((request) => request.path.endsWith('/basket/products/9') && request.options.method === 'PATCH').length;
-  document.querySelector('[data-detail-add]').click();
-  document.querySelector('[data-detail-add]').click();
-  assert.equal(document.querySelector('[data-quantity]').value, '3');
+  const patches = () => requests.filter(({ options }) => options.method === 'PATCH');
+  purchaseControl('.product-card__increase').click();
   t.mock.timers.tick(500);
   await tick();
-  assert.equal(requests.filter((request) => request.path.endsWith('/basket/products/9') && request.options.method === 'PATCH').length, before + 1);
-  assert.equal(document.querySelector('.site-header__cart-count').textContent, '3');
-  assert.deepEqual(destinations, []);
+  assert.equal(patches().length, 1);
+  changeDetailQuantity(3);
+  t.mock.timers.tick(500);
+  await tick();
+  assert.equal(patches().length, 1);
+  assert.equal(app.querySelector('.site-header__cart-count').textContent, '3');
   release();
   pendingPatch = null;
   await tick();
-  assert.equal(document.querySelector('.site-header__cart-count').textContent, '3');
+  assert.equal(basket[0].count, 3);
+  assert.equal(app.querySelector('.site-header__cart-count').textContent, '3');
   assert.deepEqual(destinations, []);
 });
 
@@ -335,14 +354,9 @@ test('debounce resets when quantity changes before 500ms', async (t) => {
     price: product.priceResult, discount: 0, priceResult: product.priceResult, count: 2 }];
   await renderProductPage(app, 9, () => {});
   await tick();
-  const quantity = document.querySelector('[data-quantity]');
-  quantity.value = '3';
-  quantity.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
-  document.querySelector('[data-detail-add]').click();
+  changeDetailQuantity(3);
   t.mock.timers.tick(299);
-  quantity.value = '4';
-  quantity.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
-  document.querySelector('[data-detail-add]').click();
+  changeDetailQuantity(4);
   const before = requests.filter((request) => request.path.endsWith('/basket/products/9') && request.options.method === 'PATCH').length;
   t.mock.timers.tick(1);
   await tick();
@@ -366,8 +380,8 @@ test('is_valid refreshes every 5 seconds and stops when the page is removed', as
   assert.equal(validityRequests().length, 1);
   assert.equal(document.querySelector('#cart-panel').hidden, true);
   assert.equal(document.querySelector('.site-header__cart-count').textContent, '!');
-  assert.equal(document.querySelector('[data-detail-add]').disabled, true);
-  assert.match(document.querySelector('[data-detail-message]').textContent, /наличии/);
+  assert.equal(purchaseControl('.product-card__increase').disabled, true);
+  assert.match(purchaseControl('.product-card__stock-warning').textContent, /наличии/);
 
   const indicator = document.querySelector('.site-header__cart-count');
   indicator.classList.remove('site-header__cart-count--shake');
@@ -384,7 +398,7 @@ test('is_valid refreshes every 5 seconds and stops when the page is removed', as
   await tick();
   assert.equal(validityRequests().length, 3);
   assert.equal(document.querySelector('.site-header__cart-count').textContent, '1');
-  assert.equal(document.querySelector('[data-detail-add]').disabled, true);
+  assert.equal(purchaseControl('.product-card__increase').disabled, true);
 
   app.replaceChildren();
   const before = validityRequests().length;
@@ -435,7 +449,7 @@ test('catalog shows the same availability warning as the basket', async (t) => {
   validityUnavailable = [{ id: 9, newAvailableCount: 2 }];
   renderCatalogPage(app);
   await tick();
-  const warning = () => document.querySelector('.product-card__stock-warning').textContent;
+  const warning = () => document.querySelector('.product-card__stock-warning').textContent.trim();
   assert.equal(document.querySelector('.product-card__quantity').value, '3');
   assert.match(warning(), /допустимое количество: 2/);
   validityUnavailable = [9];
@@ -445,7 +459,9 @@ test('catalog shows the same availability warning as the basket', async (t) => {
   validityUnavailable = [];
   t.mock.timers.tick(5000);
   await tick();
-  assert.equal(warning(), '');
+  // is_valid without a stock entry does not confirm the item is back in stock.
+  assert.equal(warning(), 'Товара в наличии больше нет');
+  assert.equal(document.querySelector('.product-card__increase').disabled, true);
 });
 
 test('catalog shows the stock reported by is_valid after reducing the quantity', async () => {
@@ -471,29 +487,33 @@ test('catalog warns only after an attempt to exceed available stock', async (t) 
   try {
     renderCatalogPage(app);
     await tick();
-    const warning = () => document.querySelector('.product-card__stock-warning').textContent;
+    const warning = () => document.querySelector('.product-card__stock-warning').textContent.trim();
     const quantity = () => document.querySelector('.product-card__quantity').value;
     document.querySelector('.product-card__increase').click();
     assert.equal(quantity(), '2');
-    assert.equal(warning(), '');
+    assert.equal(warning(), 'В наличии: 2 шт.');
     const requestsBefore = requests.length;
-    document.querySelector('.product-card__increase').click();
+    const input = document.querySelector('.product-card__quantity');
+    input.value = '3';
+    input.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
     assert.equal(quantity(), '2');
     assert.equal(warning(), 'В наличии больше нет');
     assert.equal(requests.length, requestsBefore);
     t.mock.timers.tick(3999);
     await tick();
     assert.equal(warning(), 'В наличии больше нет');
-    document.querySelector('.product-card__increase').click();
+    const currentInput = document.querySelector('.product-card__quantity');
+    currentInput.value = '3';
+    currentInput.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
     t.mock.timers.tick(3999);
     await tick();
     assert.equal(warning(), 'В наличии больше нет');
     t.mock.timers.tick(1);
     await tick();
-    assert.equal(warning(), '');
+    assert.equal(warning(), 'В наличии: 2 шт.');
     document.querySelector('.product-card__decrease').click();
     assert.equal(quantity(), '1');
-    assert.equal(warning(), '');
+    assert.equal(warning(), 'В наличии: 2 шт.');
   } finally {
     catalogPages = null;
   }
@@ -509,7 +529,7 @@ test('updated availability becomes the limit after reducing the basket quantity'
     await tick();
     assert.equal(document.querySelector('.product-card__quantity').value, '3');
     assert.match(document.querySelector('.product-card__stock-warning').textContent, /допустимое количество: 2/);
-    assert.equal(document.querySelector('.product-card__increase').disabled, false);
+    assert.equal(document.querySelector('.product-card__increase').disabled, true);
     document.querySelector('.product-card__decrease').click();
     assert.equal(document.querySelector('.product-card__quantity').value, '2');
     t.mock.timers.tick(500);
@@ -518,14 +538,14 @@ test('updated availability becomes the limit after reducing the basket quantity'
     assert.equal(basket[0].count, 2);
     document.querySelector('.product-card__increase').click();
     assert.equal(document.querySelector('.product-card__quantity').value, '2');
-    assert.equal(document.querySelector('.product-card__stock-warning').textContent, 'В наличии больше нет');
+    assert.equal(document.querySelector('.product-card__stock-warning').textContent.trim(), 'В наличии: 2 шт.');
     validityUnavailable = [];
     t.mock.timers.tick(5000);
     await tick();
     const patchesBefore = requests.filter(({ options }) => options.method === 'PATCH').length;
     document.querySelector('.product-card__increase').click();
     assert.equal(document.querySelector('.product-card__quantity').value, '2');
-    assert.equal(document.querySelector('.product-card__stock-warning').textContent, 'В наличии больше нет');
+    assert.equal(document.querySelector('.product-card__stock-warning').textContent.trim(), 'В наличии: 2 шт.');
     t.mock.timers.tick(500);
     await tick();
     assert.equal(requests.filter(({ options }) => options.method === 'PATCH').length, patchesBefore);
@@ -548,5 +568,33 @@ test('profile email distinguishes Cyrillic in both parts', () => {
   assert.equal(getProfileEmailError('имя@example.com', true), 'Используйте латинские буквы в адресе почты');
   assert.equal(getProfileEmailError('name@пример.рф', true), 'Используйте латинские буквы в адресе почты');
   assert.equal(getProfileEmailError('name@example.com', false), '');
-  assert.equal(getProfileEmailError('broken', true), 'Введите корректный email');
+  assert.equal(getProfileEmailError('broken', true), 'Проверьте адрес почты');
+});
+
+test('a concurrent purchase returns a structured stock limit and removes the catalog add button', async (t) => {
+  rejectedPost = JSON.stringify({ availableCount: 0 });
+  renderCatalogPage(app);
+  await tick();
+  const card = app.querySelector('[data-product-card]');
+  const add = card.querySelector('.product-card__add-to-cart');
+  add.focus();
+  add.click();
+  t.mock.timers.tick(500);
+  await tick();
+  assert.equal(card.querySelector('.product-card__add-to-cart'), null);
+  assert.equal(card.querySelector('[role="status"]').textContent.trim(), 'Нет в наличии');
+  assert.equal(basket.length, 0);
+  assert.equal(document.activeElement, card.querySelector('[role="status"]'));
+});
+
+test('a generic 422 does not mark the product out of stock', async (t) => {
+  rejectedPost = JSON.stringify({ errMessage: 'invalid' });
+  renderCatalogPage(app);
+  await tick();
+  const card = app.querySelector('[data-product-card]');
+  card.querySelector('.product-card__add-to-cart').click();
+  t.mock.timers.tick(500);
+  await tick();
+  assert.ok(card.querySelector('.product-card__add-to-cart'));
+  assert.doesNotMatch(card.querySelector('[role="status"]').textContent, /Нет в наличии/);
 });
