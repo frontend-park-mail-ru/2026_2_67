@@ -1,11 +1,12 @@
 .site-header__cart-panel {
+  --cart-panel-gutter: 28px;
   position: absolute;
   z-index: 1;
   top: calc(100% + 8px);
-  right: 0;
+  right: calc(max(0px, (100% - 1220px) / 2) + var(--cart-panel-gutter));
   display: flex;
   flex-direction: column;
-  width: min(486px, calc(100vw - 32px));
+  width: min(486px, calc(100% - 2 * var(--cart-panel-gutter)));
   height: min(680px, calc(100dvh - 138px));
   padding: 12px;
   overflow: hidden;
@@ -18,11 +19,14 @@
   display: none;
 }
 
+@media (max-width: 520px) {
+  .site-header__cart-panel { --cart-panel-gutter: 18px; }
+}
+
 @media (max-width: 900px) {
   .site-header__cart-panel {
     position: fixed;
     top: auto;
-    right: 12px;
     bottom: var(--mobile-nav-height);
     height: min(680px, calc(100dvh - 74px - var(--mobile-nav-height)));
   }
