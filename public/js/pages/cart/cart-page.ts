@@ -1,3 +1,4 @@
+import { renderRecommendations, updateRecommendationCart } from '../../components/recommendations/recommendations.js';
 import { getCurrentUser } from '../../shared/auth.js';
 import { cartItemsTemplate, cartPageTemplate } from '../../templates/templates.js';
 import { initCart } from '../../components/cart/cart.js';
@@ -34,9 +35,11 @@ export function renderCartPage(app: HTMLElement): void {
   const remaining = requireElement(page, '.cart-page__remaining');
   const checkoutLink = requireCheckoutLink(page);
   const userId = user && 'userId' in user && typeof user.userId === 'string' ? user.userId : undefined;
+  let shownEmptyRecommendations = false;
   const cart: CartController = initCart(page, userId, renderPageCart);
 
   function renderPageCart(): void {
+    updateRecommendationCart(page, cart);
     minimum.textContent = formatMoney(settings.minOrderAmount);
     updateCartMarkup(itemsContainer, cartItemsTemplate({
       items: cart.getDisplayItems(),
@@ -47,6 +50,14 @@ export function renderCartPage(app: HTMLElement): void {
     }));
     count.textContent = cart.getDisplayCount();
     totalPrice.textContent = cart.getDisplayTotal();
+    const recommendations = page.querySelector<HTMLElement>('[data-cart-recommendations]');
+    if (recommendations && userId && cart.canUseCart() && !cart.isLoading()) {
+      recommendations.hidden = cart.hasItems();
+      if (!recommendations.hidden && !shownEmptyRecommendations) {
+        shownEmptyRecommendations = true;
+        void renderRecommendations(recommendations, '/products/recommendations', 'Рекомендуем вам', cart);
+      }
+    }
     const missing = cart.getMinOrderRemaining();
     remaining.textContent = '';
     if (!settings.checkoutEnabled) {

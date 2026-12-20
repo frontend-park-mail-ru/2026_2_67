@@ -1,3 +1,4 @@
+import { renderRecommendations, updateRecommendationCart } from '../../components/recommendations/recommendations.js';
 import {
   createProductCard,
   initProductCard,
@@ -120,6 +121,7 @@ export function renderCatalogPage(app: HTMLElement, sortBy = 'new'): void {
   app.innerHTML = catalogTemplate({ productsHtml: '', user: getCurrentUser(), isCatalog: true, advancedCatalog, heading, showWinterBanner });
   void renderCategories(app);
   const page = requireHTMLElement(app, '.catalog-page');
+  const recommendations = page.querySelector<HTMLElement>('[data-recommendations]');
   const sort = page.querySelector<HTMLDetailsElement>('.catalog-page__sort');
   if (sort) {
     const toggle = requireHTMLElement(sort, '.catalog-page__sort-toggle');
@@ -375,11 +377,14 @@ export function renderCatalogPage(app: HTMLElement, sortBy = 'new'): void {
     updateCartControls,
   );
 
+  if (recommendations) void renderRecommendations(recommendations, '/products/recommendations', 'Рекомендуем вам', cart);
+
   function getStockWarning(productId: number): string {
     return cart.getDisplayItems().find((item) => item.id === productId)?.stockWarning ?? '';
   }
 
   function updateCartControls(changedProductId: number | null): void {
+    updateRecommendationCart(page, cart, changedProductId);
     if (!products) return;
 
     const cards = grid.querySelectorAll('[data-product-card]');

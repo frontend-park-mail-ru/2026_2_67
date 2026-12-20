@@ -1,3 +1,4 @@
+import { renderRecommendations, updateRecommendationCart } from '../../components/recommendations/recommendations.js';
 import { settings, watchSettings } from '../../shared/onlineconf.js';
 import { authorizedFetch, getCurrentUser } from '../../shared/auth.js';
 import { updateCartMarkup } from '../../components/cart/cart-dom.js';
@@ -74,6 +75,11 @@ export async function renderProductPage(app: HTMLElement, id: number, navigate: 
     return;
   }
 
+  const recommendations = page.querySelector<HTMLElement>('[data-recommendations]');
+  if (recommendations) {
+    void renderRecommendations(recommendations, `/products/${id}/similar`, 'Похожие товары', cart);
+    void renderRecommendations(recommendations, `/products/${id}/together`, 'С этим покупают', cart);
+  }
   const mapped = mapApiProduct(product);
   document.title = `VibeMarket — ${mapped.title}`;
   const photos = Array.isArray(mapped.images) ? mapped.images.filter((url) => typeof url === 'string' && url.trim()) : [];
@@ -277,6 +283,7 @@ export async function renderProductPage(app: HTMLElement, id: number, navigate: 
   const retry = body.querySelector<HTMLButtonElement>('[data-detail-retry]');
 
   function updateCartState(): void {
+    updateRecommendationCart(app, cart);
     const error = cart.getErrorMessage();
     if (message) message.textContent = error;
     if (retry) retry.hidden = !error.startsWith('Не удалось');
