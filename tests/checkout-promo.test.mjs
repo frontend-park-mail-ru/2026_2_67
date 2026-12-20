@@ -18,6 +18,7 @@ test('checkout validates, applies, removes and rechecks a manually entered promo
   const token = `x.${Buffer.from(JSON.stringify({ UserID: 1, exp: Math.floor(Date.now() / 1000) + 3600 })).toString('base64url')}.x`;
   const orderBodies = [];
   const previewBodies = [];
+  const cartPromoBodies = [];
   let rejectOrderPromo = false;
   let goodPromoTotal = 1350;
   globalThis.fetch = async (url, options = {}) => {
@@ -33,6 +34,10 @@ test('checkout validates, applies, removes and rechecks a manually entered promo
     if (path.endsWith('/pickup_points')) return Response.json({
       pickupPoints: [{ id: 7, longitude: 37.6, latitude: 55.8 }, { id: 8, longitude: 37.7, latitude: 55.8 }],
     });
+    if (path.endsWith('/basket/promo')) {
+      cartPromoBodies.push(JSON.parse(options.body));
+      return Response.json({ priceResult: goodPromoTotal, priceWithDiscount: 1500 });
+    }
     if (path.endsWith('/basket/preview')) {
       const body = JSON.parse(options.body);
       previewBodies.push(body);
@@ -62,6 +67,7 @@ test('checkout validates, applies, removes and rechecks a manually entered promo
   assert.equal(await restoreAccessToken(), true);
   await loadTemplates();
   const app = document.querySelector('#app');
+  sessionStorage.setItem('vibemarket:promo:1', 'GOOD');
   renderCheckoutPage(app);
   const el = (selector) => app.querySelector(selector);
   const tick = () => new Promise((resolve) => setImmediate(resolve));
@@ -79,6 +85,13 @@ test('checkout validates, applies, removes and rechecks a manually entered promo
     await tick();
   };
 
+  await tick();
+  assert.deepEqual(cartPromoBodies, [{ promocode: 'GOOD' }]);
+  assert.equal(previewBodies.length, 0);
+  assert.equal(row.hidden, false);
+  assert.equal(saving.textContent, `−${formatMoney(150)}`);
+  assert.equal(total.textContent, formatMoney(1350));
+  assert.equal(order.disabled, true);
   assert.equal(input.disabled, true);
   el('.checkout-page__pickup-button').click();
   await tick();
@@ -87,8 +100,14 @@ test('checkout validates, applies, removes and rechecks a manually entered promo
   assert.ok(marker.querySelector('svg[aria-hidden="true"] path'));
   assert.ok(marker.getAttribute('aria-label'));
   marker.click();
+  assert.equal(total.textContent, formatMoney(1350));
+  assert.equal(el('.checkout-page__promo-remove').disabled, true);
   await tick();
   assert.equal(marker.getAttribute('aria-pressed'), 'true');
+  assert.deepEqual(previewBodies.at(-1), { longitude: 37.6, latitude: 55.8, promocode: 'GOOD' });
+  assert.equal(total.textContent, formatMoney(1350));
+  el('.checkout-page__promo-remove').click();
+  assert.equal(row.hidden, true);
   assert.equal(input.disabled, false);
   assert.equal(order.disabled, false);
   assert.equal(total.textContent, formatMoney(1500));
