@@ -34,6 +34,7 @@ export function updateRecommendationCart(page: Element, cart: CartController, ch
     updateCartMarkup(controls, productCartControlsTemplate({
       title: product.name,
       quantity: cart.getProductQuantity(product.id),
+      outOfStock: available === 0,
       stockLimited: cart.isIncreaseDisabled(product.id),
       stockWarning: cart.getDisplayItems().find((item) => item.id === product.id)?.stockWarning,
       availableCountLabel: available === undefined ? '' : `В наличии: ${available} шт.`,

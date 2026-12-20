@@ -298,6 +298,7 @@ export async function renderProductPage(app: HTMLElement, id: number, navigate: 
       updateCartMarkup(controls, productCartControlsTemplate({
         title: mapped.title,
         quantity: cart.getProductQuantity(id),
+        outOfStock: availableCount === 0,
         stockLimited: cart.isIncreaseDisabled(id),
         stockWarning: item?.stockWarning,
         availableCountLabel: availableCount === undefined ? '' : `В наличии: ${availableCount} шт.`,

@@ -22,6 +22,7 @@ let patchFails = false;
 let validityUnavailable = [];
 let validityFails = false;
 let pendingPost = null;
+let rejectedPost;
 let pendingPatch = null;
 let detailProduct = null;
 let catalogPages = null;
@@ -48,6 +49,7 @@ globalThis.fetch = async (url, options = {}) => {
   }
   if (path.endsWith('/basket/products') && options.method === 'POST') {
     if (pendingPost) await pendingPost;
+    if (rejectedPost !== undefined) return new Response(rejectedPost, { status: 422 });
     const body = JSON.parse(options.body);
     basket = [{ id: body.productId, category: '', name: product.name, pictureUrl: product.pictureUrls[0],
       price: product.priceResult, discount: 0, priceResult: product.priceResult, count: body.count }];
@@ -95,6 +97,8 @@ test.beforeEach((t) => {
   validityFails = false;
   patchFails = false;
   pendingPost = null;
+  rejectedPost = undefined;
+  detailProduct = null;
   pendingPatch = null;
 });
 
@@ -434,7 +438,9 @@ test('catalog shows the same availability warning as the basket', async (t) => {
   validityUnavailable = [];
   t.mock.timers.tick(5000);
   await tick();
-  assert.equal(warning(), 'В наличии: 0 шт.');
+  // is_valid without a stock entry does not confirm the item is back in stock.
+  assert.equal(warning(), 'Товара в наличии больше нет');
+  assert.equal(document.querySelector('.product-card__increase').disabled, true);
 });
 
 test('catalog shows the stock reported by is_valid after reducing the quantity', async () => {
@@ -542,4 +548,32 @@ test('profile email distinguishes Cyrillic in both parts', () => {
   assert.equal(getProfileEmailError('name@пример.рф', true), 'Используйте латинские буквы в адресе почты');
   assert.equal(getProfileEmailError('name@example.com', false), '');
   assert.equal(getProfileEmailError('broken', true), 'Проверьте адрес почты');
+});
+
+test('a concurrent purchase returns a structured stock limit and removes the catalog add button', async (t) => {
+  rejectedPost = JSON.stringify({ availableCount: 0 });
+  renderCatalogPage(app);
+  await tick();
+  const card = app.querySelector('[data-product-card]');
+  const add = card.querySelector('.product-card__add-to-cart');
+  add.focus();
+  add.click();
+  t.mock.timers.tick(500);
+  await tick();
+  assert.equal(card.querySelector('.product-card__add-to-cart'), null);
+  assert.equal(card.querySelector('[role="status"]').textContent.trim(), 'Нет в наличии');
+  assert.equal(basket.length, 0);
+  assert.equal(document.activeElement, card.querySelector('[role="status"]'));
+});
+
+test('a generic 422 does not mark the product out of stock', async (t) => {
+  rejectedPost = JSON.stringify({ errMessage: 'invalid' });
+  renderCatalogPage(app);
+  await tick();
+  const card = app.querySelector('[data-product-card]');
+  card.querySelector('.product-card__add-to-cart').click();
+  t.mock.timers.tick(500);
+  await tick();
+  assert.ok(card.querySelector('.product-card__add-to-cart'));
+  assert.doesNotMatch(card.querySelector('[role="status"]').textContent, /Нет в наличии/);
 });
