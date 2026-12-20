@@ -71,8 +71,8 @@ export async function renderRecommendations(container: HTMLElement, path: string
         ${primary ? '<a class="recommendations__all" href="/recommendations" data-page="recommendations">Все рекомендации →</a>' : ''}
       </div>
       <div class="recommendations__actions">
-        <button type="button" aria-label="Предыдущие товары" data-rec-prev hidden>‹</button>
-        <button type="button" aria-label="Следующие товары" data-rec-next hidden>›</button>
+        <button class="carousel-arrow" type="button" aria-label="Предыдущие товары" data-rec-prev hidden>‹</button>
+        <button class="carousel-arrow" type="button" aria-label="Следующие товары" data-rec-next hidden>›</button>
       </div>
     </div>
     <div class="recommendations__grid"></div>

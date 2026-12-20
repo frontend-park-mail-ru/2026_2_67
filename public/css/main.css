@@ -1035,20 +1035,31 @@ a:focus-visible, button:focus-visible {
 .orders-page__product-info h4 a:focus-visible {
   text-decoration: underline;
 }
-.product-card__arrow {
-  position: absolute;
-  top: calc(50% - 9px);
-  display: grid;
+.carousel-arrow {
+  display: inline-grid;
   place-items: center;
-  width: 26px;
-  height: 26px;
+  width: var(--carousel-arrow-size, 44px);
+  height: var(--carousel-arrow-size, 44px);
   padding: 0;
   border: 1px solid var(--vm-border);
-  border-radius: var(--button-radius);
+  border-radius: 12px;
   background: var(--vm-surface);
   color: var(--vm-text);
-  box-shadow: 0 1px 5px color-mix(in srgb, var(--vm-shadow) 15%, transparent);
+  font-size: 24px;
+  line-height: 1;
+  cursor: pointer;
+}
+.carousel-arrow[hidden] { display: none; }
+.carousel-arrow:disabled { opacity: .4; cursor: default; }
+.product-card__arrow {
+  --carousel-arrow-size: 32px;
+  position: absolute;
+  z-index: 2;
+  top: calc(50% - 6px);
   transform: translateY(-50%);
+}
+@media (hover: none) {
+  .product-card__arrow { --carousel-arrow-size: 44px; }
 }
 .product-card__arrow--prev {
   left: 2px;
@@ -2566,18 +2577,17 @@ a:focus-visible, button:focus-visible {
 .recommendations__heading { display: flex; align-items: baseline; gap: 16px; }
 .recommendations__header h2 { margin: 0; font-size: 24px; }
 .recommendations__all { color: var(--vm-muted); font-size: 14px; white-space: nowrap; }
-.recommendations__actions button, .recommendations__more {
+.recommendations__more {
   min-height: 44px;
   min-width: 44px;
   border: 1px solid var(--vm-border);
   border-radius: 12px;
   background: var(--vm-surface);
   color: var(--vm-text);
+  margin-top: 12px;
+  padding: 0 16px;
   cursor: pointer;
 }
-.recommendations__actions button { font-size: 24px; }
-.recommendations__actions button:disabled { opacity: .4; cursor: default; }
-.recommendations__more { margin-top: 12px; padding: 0 16px; }
 .recommendations__grid {
   display: grid;
   grid-auto-flow: column;

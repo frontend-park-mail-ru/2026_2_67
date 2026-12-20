@@ -36,12 +36,8 @@
 }
 .product-page__gallery-prev, .product-page__gallery-next {
   position: absolute;
+  z-index: 1;
   top: 50%;
-  width: 40px;
-  height: 40px;
-  border: 1px solid var(--vm-border);
-  background: var(--vm-surface);
-  color: var(--vm-text);
   transform: translateY(-50%);
 }
 .product-page__gallery-prev { left: 12px; }

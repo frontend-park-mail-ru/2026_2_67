@@ -142,6 +142,27 @@ test('product page checks the slug against the current API name before rendering
   }
 });
 
+test('catalog and product gallery use the recommendation arrows and omit them for one photo', async () => {
+  renderCatalogPage(app);
+  await tick();
+  const carouselArrows = document.querySelectorAll('.recommendations__actions .carousel-arrow');
+  const catalogArrows = document.querySelectorAll('[data-product-card] .carousel-arrow');
+  const labels = (arrows) => [...arrows].map((arrow) => arrow.textContent.trim());
+  assert.deepEqual(labels(carouselArrows), ['‹', '›']);
+  assert.deepEqual(labels(catalogArrows), labels(carouselArrows));
+  document.querySelector('[data-image-next]').click();
+  assert.match(document.querySelector('[data-product-image]').src, /two.jpg$/);
+
+  detailProduct = product;
+  await renderProductPage(app, 9, () => {});
+  assert.deepEqual(labels(document.querySelectorAll('.product-page__gallery .carousel-arrow')), labels(carouselArrows));
+
+  detailProduct = { ...product, pictureUrls: ['/one.jpg'] };
+  await renderProductPage(app, 9, () => {});
+  assert.ok(document.querySelector('.product-page__main-image img'));
+  assert.equal(document.querySelector('.product-page__gallery .carousel-arrow'), null);
+});
+
 test('gallery and price use the real catalog response', async () => {
   rememberProducts([product]);
   await renderProductPage(app, 9, () => {});
