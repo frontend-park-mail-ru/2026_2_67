@@ -12,6 +12,7 @@ import { minOrderRemaining } from '../../shared/min-order.js';
 
 class ProductsUnavailableError extends Error {}
 class PromocodeError extends Error {}
+class SessionExpiredError extends Error {}
 
 interface AppliedPromo {
   code: string;
@@ -95,6 +96,27 @@ export function renderCheckoutPage(app: HTMLElement, onEmptyCart: () => void = (
   let previewVersion = 0;
   const cart = initCart(page, user?.userId, renderCheckout);
   pickupButton.disabled = !user?.userId;
+  const sessionCleared = (): void => {
+    selectedPickupPoint = null;
+    appliedPromo = null;
+    previewTotal = null;
+    ++previewVersion;
+    orderStatus.textContent = 'Сессия истекла. Войдите снова';
+    requireElement(page, '.checkout-page__login-link').hidden = false;
+    pickupButton.disabled = true;
+    renderCheckout();
+  };
+  window.addEventListener('auth:session-cleared', sessionCleared);
+  window.addEventListener('offline', renderCheckout);
+  window.addEventListener('online', renderCheckout);
+  const sessionObserver = new MutationObserver(() => {
+    if (page.isConnected) return;
+    window.removeEventListener('auth:session-cleared', sessionCleared);
+    window.removeEventListener('offline', renderCheckout);
+    window.removeEventListener('online', renderCheckout);
+    sessionObserver.disconnect();
+  });
+  sessionObserver.observe(app, { childList: true });
 
   function getCheckoutMinRemaining(): number {
     return previewTotal !== null ? minOrderRemaining(previewTotal) : cart.getMinOrderRemaining();
@@ -131,7 +153,8 @@ export function renderCheckoutPage(app: HTMLElement, onEmptyCart: () => void = (
     updateCartMarkup(itemsContainer, cartItemsTemplate({
       items: cart.getDisplayItems().map((item) => ({
         ...item,
-        stockWarning: '',
+        stockWarning: item.stockWarning,
+        previewError: previewErrors.get(item.id) ?? '',
       })),
       loading: cart.isLoading(),
       updating: cart.isUpdating(),
@@ -161,7 +184,7 @@ export function renderCheckoutPage(app: HTMLElement, onEmptyCart: () => void = (
       limitsStatus.textContent = `До минимальной суммы заказа не хватает ${formatMoney(amountMissing)}`;
     }
     limitsStatus.hidden = !limitsStatus.textContent;
-    submitButton.disabled = !user?.userId || !cart.canCheckout() || amountMissing > 0 || !selectedPickupPoint || checkingPromo || isSubmitting || previewErrors.size > 0;
+    submitButton.disabled = !window.navigator.onLine || getCurrentUser()?.userId !== user?.userId || !user?.userId || !cart.canCheckout() || amountMissing > 0 || !selectedPickupPoint || checkingPromo || isSubmitting || previewErrors.size > 0;
   }
 
   function showPromoStatus(message = '', error = false): void {
@@ -170,7 +193,7 @@ export function renderCheckoutPage(app: HTMLElement, onEmptyCart: () => void = (
   }
 
   async function checkPreview(coordinates: PickupPoint, code = ''): Promise<AppliedPromo | null> {
-    if (!user) throw new Error('Пользователь не найден');
+    if (!user || getCurrentUser()?.userId !== user.userId) throw new SessionExpiredError('Сессия истекла. Войдите снова');
     if (!cart.canUseCart() || cart.isUpdating() || cart.getErrorMessage()) {
       throw new Error('Дождитесь загрузки корзины');
     }
@@ -180,13 +203,22 @@ export function renderCheckoutPage(app: HTMLElement, onEmptyCart: () => void = (
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ longitude: coordinates.longitude, latitude: coordinates.latitude, promocode: code }),
     });
+    if (response.status === 401 && getCurrentUser()?.userId !== user.userId) {
+      selectedPickupPoint = null;
+      appliedPromo = null;
+      previewTotal = null;
+      orderStatus.textContent = 'Сессия истекла. Войдите снова';
+      requireElement(page, '.checkout-page__login-link').hidden = false;
+      renderCheckout();
+      throw new SessionExpiredError('Сессия истекла. Войдите снова');
+    }
     const result: unknown = await response.json().catch(() => ({}));
     if (version !== previewVersion || !page.isConnected) throw new Error('Корзина изменилась во время проверки');
     const productErrors = response.status === 422 ? readPreviewProductErrors(result) : null;
     if (productErrors?.size) {
       previewErrors = productErrors;
       renderCheckout();
-      // Предупреждение об остатках показываем возле кнопки заказа.
+      requireElement(page, '.checkout-page__cart-link').hidden = false;
       orderStatus.textContent = 'Некоторые товары недоступны. Проверьте корзину';
       orderStatus.classList.add('checkout-page__order-status--error');
       throw new ProductsUnavailableError('Некоторые товары недоступны. Проверьте корзину');
@@ -194,13 +226,18 @@ export function renderCheckoutPage(app: HTMLElement, onEmptyCart: () => void = (
     const promoError = code && readPromocodeError(result);
     if (!response.ok && promoError) throw new PromocodeError(promoError);
     if (!response.ok) throw new Error(`Не удалось проверить наличие: ${response.status}`);
-    previewErrors.clear();
     if (typeof result !== 'object' || result === null || !('priceResult' in result) || !('priceWithDiscount' in result)
       || typeof result.priceResult !== 'number' || typeof result.priceWithDiscount !== 'number'
       || !Number.isFinite(result.priceResult) || !Number.isFinite(result.priceWithDiscount)
       || result.priceResult < 0 || result.priceWithDiscount < result.priceResult) {
       throw new Error('Сервер не вернул сумму со скидкой');
     }
+    if (previewErrors.size) {
+      orderStatus.textContent = '';
+      orderStatus.classList.remove('checkout-page__order-status--error');
+    }
+    previewErrors.clear();
+    requireElement(page, '.checkout-page__cart-link').hidden = true;
     previewTotal = result.priceResult;
     if (!code) return null;
     const saving = (Math.round(result.priceWithDiscount * 100) - Math.round(result.priceResult * 100)) / 100;
@@ -237,7 +274,7 @@ export function renderCheckoutPage(app: HTMLElement, onEmptyCart: () => void = (
       promoInput.value = code;
       showPromoStatus('Промокод применён');
     } catch (error) {
-      showPromoStatus(error instanceof PromocodeError || error instanceof ProductsUnavailableError
+      showPromoStatus(error instanceof PromocodeError || error instanceof ProductsUnavailableError || error instanceof SessionExpiredError
         ? error.message : 'Не удалось проверить промокод. Попробуйте ещё раз', true);
     } finally {
       checkingPromo = false;
@@ -259,7 +296,9 @@ export function renderCheckoutPage(app: HTMLElement, onEmptyCart: () => void = (
       if (!page.isConnected) return;
 
       const map = showPickupMap(pickupMap, tileError, points, async (point) => {
+        const code = appliedPromo?.code;
         selectedPickupPoint = null;
+        appliedPromo = null;
         previewTotal = null;
         orderStatus.textContent = '';
         orderStatus.classList.remove('checkout-page__order-status--error');
@@ -268,7 +307,7 @@ export function renderCheckoutPage(app: HTMLElement, onEmptyCart: () => void = (
         pickupStatus.textContent = 'Проверяем выбранный пункт выдачи...';
         try {
           try {
-            appliedPromo = await checkPreview(point, appliedPromo?.code);
+            appliedPromo = await checkPreview(point, code);
           } catch (error) {
             if (!(error instanceof PromocodeError)) throw error;
             appliedPromo = null;
@@ -282,7 +321,10 @@ export function renderCheckoutPage(app: HTMLElement, onEmptyCart: () => void = (
           renderCheckout();
           return true;
         } catch (error) {
-          pickupStatus.textContent = error instanceof ProductsUnavailableError
+          appliedPromo = null;
+          previewTotal = null;
+          renderCheckout();
+          pickupStatus.textContent = error instanceof SessionExpiredError ? error.message : error instanceof ProductsUnavailableError
             ? 'Пункт выдачи не выбран'
             : 'Не удалось проверить выбранный пункт выдачи. Попробуйте ещё раз';
           return false;
@@ -309,7 +351,7 @@ export function renderCheckoutPage(app: HTMLElement, onEmptyCart: () => void = (
   });
 
   submitButton.addEventListener('click', async () => {
-    if (submitButton.disabled || isSubmitting || !selectedPickupPoint) {
+    if (submitButton.disabled || !window.navigator.onLine || isSubmitting || !selectedPickupPoint) {
       return;
     }
 
@@ -341,6 +383,10 @@ export function renderCheckoutPage(app: HTMLElement, onEmptyCart: () => void = (
           ...(appliedPromo ? { promocode: appliedPromo.code } : {}),
         }),
       });
+      if (response.status === 401 && getCurrentUser()?.userId !== user?.userId) {
+        sessionCleared();
+        throw new SessionExpiredError('Сессия истекла. Войдите снова');
+      }
       const result: unknown = await response.json().catch(() => ({}));
       const promoError = appliedPromo && readPromocodeError(result);
       if (!response.ok && promoError) throw new PromocodeError(promoError);
@@ -373,7 +419,7 @@ export function renderCheckoutPage(app: HTMLElement, onEmptyCart: () => void = (
         orderStatus.classList.add('checkout-page__order-status--error');
         return;
       }
-      orderStatus.textContent = error instanceof ProductsUnavailableError
+      orderStatus.textContent = error instanceof SessionExpiredError || error instanceof ProductsUnavailableError
         ? error.message
         : error instanceof Error && error.message === 'Оформление заказов временно недоступно'
           ? error.message : 'Не удалось оформить заказ. Попробуйте ещё раз';

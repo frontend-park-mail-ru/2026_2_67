@@ -108,8 +108,10 @@ test('catalog link opens a product route without wrapping the cart button', asyn
 
 test('gallery and price use the real catalog response', async () => {
   rememberProducts([product]);
+  window.history.replaceState({}, '', '/products/9');
   await renderProductPage(app, 9, () => {});
   await tick();
+  assert.equal(window.location.pathname, '/products/9/speaker');
   assert.match(document.querySelector('.product-page__price').textContent, /85,49/);
   assert.match(document.querySelector('.product-page__seller').textContent, /AppleVibe/);
   assert.match(document.querySelector('.product-page__description').textContent, /Описание пока не добавлено/);

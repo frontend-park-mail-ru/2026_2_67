@@ -604,6 +604,8 @@ export function renderCatalogPage(app: HTMLElement, sortBy = 'new'): void {
       nextCursor = '';
       loadMoreWrap.hidden = true;
       if (!hadProducts) grid.innerHTML = '<p class="catalog-page__message" role="status">Загрузка товаров…</p>';
+      grid.style.visibility = hadProducts ? 'hidden' : '';
+      if (countLabel) countLabel.textContent = 'Загрузка товаров…';
     }
     grid.setAttribute('aria-busy', 'true');
     loadMoreButton.disabled = true;
@@ -616,11 +618,7 @@ export function renderCatalogPage(app: HTMLElement, sortBy = 'new'): void {
       if (signal.aborted || !page.isConnected) return;
     }
     if (!loaded && !append) {
-      if (hadProducts) {
-        if (countLabel) countLabel.textContent = 'Не удалось обновить товары';
-      } else {
-        grid.innerHTML = '<p class="catalog-page__message" role="alert">Не удалось загрузить товары <button type="button" data-retry-products>Повторить</button></p>';
-      }
+      grid.innerHTML = '<p class="catalog-page__message" role="alert">Не удалось загрузить товары <button type="button" data-retry-products>Повторить</button></p>';
     }
     if (loaded && append) seenCursors.add(requestedCursor);
     if (loaded && nextCursor && seenCursors.has(nextCursor)) {
@@ -628,6 +626,7 @@ export function renderCatalogPage(app: HTMLElement, sortBy = 'new'): void {
       loadMoreWrap.hidden = true;
       updateProductCount();
     }
+    grid.style.visibility = '';
     failed = !loaded;
     isLoading = false;
     grid.setAttribute('aria-busy', 'false');

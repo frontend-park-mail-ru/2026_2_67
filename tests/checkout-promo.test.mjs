@@ -19,11 +19,13 @@ test('checkout validates, applies, removes and rechecks a manually entered promo
   const orderBodies = [];
   const previewBodies = [];
   let rejectOrderPromo = false;
+  let previewStatus = 200;
+  let refreshStatus = 200;
   let goodPromoTotal = 1350;
   globalThis.fetch = async (url, options = {}) => {
     const path = String(url);
     if (path.startsWith('file:')) return new Response(readFileSync(new URL(path), 'utf8'));
-    if (path.endsWith('/auth/refresh')) return Response.json({ accessToken: token });
+    if (path.endsWith('/auth/refresh')) return refreshStatus === 200 ? Response.json({ accessToken: token }) : new Response(null, {status: refreshStatus});
     if (path.endsWith('/basket')) return Response.json({
       basketProducts: [{ id: 8, name: 'Tea', pictureUrl: '', price: 1800, priceResult: 1500, count: 1 }],
       basketSum: 1800,
@@ -34,6 +36,7 @@ test('checkout validates, applies, removes and rechecks a manually entered promo
       pickupPoints: [{ id: 7, longitude: 37.6, latitude: 55.8 }, { id: 8, longitude: 37.7, latitude: 55.8 }],
     });
     if (path.endsWith('/basket/preview')) {
+      if (previewStatus !== 200) return Response.json(previewStatus === 422 ? {productsErr:[{productId:8,errMessage:'Нет в наличии'}]} : {}, {status:previewStatus});
       const body = JSON.parse(options.body);
       previewBodies.push(body);
       if (body.promocode === 'BAD') {
@@ -87,7 +90,22 @@ test('checkout validates, applies, removes and rechecks a manually entered promo
   assert.equal(input.disabled, false);
   assert.equal(order.disabled, false);
   assert.equal(total.textContent, formatMoney(1500));
+  Object.defineProperty(window.navigator, 'onLine', { configurable: true, value: false });
+  window.dispatchEvent(new window.Event('offline'));
+  assert.equal(order.disabled, true);
+  order.click();
+  await tick();
+  assert.equal(orderBodies.length, 0);
+  Object.defineProperty(window.navigator, 'onLine', { configurable: true, value: true });
+  window.dispatchEvent(new window.Event('online'));
+  assert.equal(order.disabled, false);
 
+  previewStatus = 422;
+  await apply('GOOD');
+  assert.equal(order.disabled, true);
+  assert.match(el('.checkout-page__basket-items [data-cart-item-id="8"]').textContent, /Нет в наличии/);
+  assert.equal(el('.checkout-page__cart-link').hidden, false);
+  previewStatus = 200;
   await apply('BAD');
   assert.equal(status.textContent, 'Промокод истёк');
   assert.equal(row.hidden, true);
@@ -121,9 +139,17 @@ test('checkout validates, applies, removes and rechecks a manually entered promo
   assert.equal(saving.textContent, `−${formatMoney(150)}`);
   assert.equal(total.textContent, formatMoney(1350));
 
+  previewStatus = 503;
   app.querySelectorAll('.checkout-page__pickup-marker-button')[1].click();
   await tick();
-  assert.deepEqual(previewBodies.at(-1), { longitude: 37.7, latitude: 55.8, promocode: 'GOOD' });
+  assert.equal(row.hidden, true);
+  assert.equal(total.textContent, formatMoney(1500));
+  assert.equal(order.disabled, true);
+  previewStatus = 200;
+  app.querySelectorAll('.checkout-page__pickup-marker-button')[1].click();
+  await tick();
+  assert.deepEqual(previewBodies.at(-1), { longitude: 37.7, latitude: 55.8, promocode: '' });
+  await apply('GOOD');
   assert.equal(total.textContent, formatMoney(1350));
 
   el('.checkout-page__promo-remove').click();
@@ -157,4 +183,21 @@ test('checkout validates, applies, removes and rechecks a manually entered promo
   await tick();
   assert.deepEqual(orderBodies.at(-1), { pickupPointId: 8, promocode: 'GOOD' });
   assert.equal(el('.checkout-page__orders-link').hidden, false);
+  renderCheckoutPage(app);
+  await tick();
+  el('.checkout-page__pickup-button').click();
+  await tick();
+  for (const status of [403,503]) {
+    previewStatus = status;
+    el('.checkout-page__pickup-marker-button').click();
+    await tick();
+    assert.doesNotMatch(app.textContent, /Сессия истекла/);
+  }
+  previewStatus = 401;
+  refreshStatus = 401;
+  el('.checkout-page__pickup-marker-button').click();
+  await tick();
+  assert.equal(el('.checkout-page__submit').disabled, true);
+  assert.equal(el('.checkout-page__login-link').hidden, false);
+  assert.match(el('.checkout-page__order-status').textContent, /Сессия истекла/);
 });

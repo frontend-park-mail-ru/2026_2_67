@@ -96,21 +96,6 @@ export function initCatalogFilters(page: HTMLElement, query: string, initial: UR
     return !message;
   };
   const numericFields = [min, max, ratingMin, ratingMax];
-  const confirmed = new Map(numericFields.map((field) => [field, field.value]));
-  const commitGroup = (fields: HTMLInputElement[], check: () => boolean, target: HTMLElement): void => {
-    if (check()) {
-      fields.forEach((field) => confirmed.set(field, field.value));
-      return;
-    }
-    const message = target.textContent ?? '';
-    fields.forEach((field) => { if (field.value !== confirmed.get(field)) field.value = confirmed.get(field) ?? ''; });
-    if (!check()) {
-      fields.forEach((field) => { field.value = ''; confirmed.set(field, ''); });
-      check();
-    }
-    target.textContent = message;
-    target.hidden = false;
-  };
   numericFields.forEach((field) => field.addEventListener('input', () => {
     if (field === min || field === max) validate();
     else updateRating();
@@ -217,16 +202,14 @@ export function initCatalogFilters(page: HTMLElement, query: string, initial: UR
     void loadSellers(filters, signal);
   };
 
-  const applyFilters = (commit = true): void => {
+  const applyFilters = (): void => {
     clearTimeout(applyTimer);
     if (!page.isConnected) return;
-    if (commit) {
-      commitGroup([min, max], validate, error);
-      commitGroup([ratingMin, ratingMax], updateRating, ratingError);
-    } else if (!validate() || !updateRating()) return;
+    const priceValid = validate();
+    const ratingValid = updateRating();
+    if (!priceValid || !ratingValid) return;
     if (!form.reportValidity()) return;
     const filters = readFilters();
-    numericFields.forEach((field) => confirmed.set(field, field.value));
     updateCategories();
     updateSellers();
     if (filters.toString() === lastApplied) return;
@@ -243,7 +226,7 @@ export function initCatalogFilters(page: HTMLElement, query: string, initial: UR
     if (!(event.target instanceof HTMLInputElement)) return;
     clearTimeout(applyTimer);
     if (event.target.type === 'checkbox') applyFilters();
-    else applyTimer = setTimeout(() => applyFilters(false), 400);
+    else applyTimer = setTimeout(() => applyFilters(), 400);
   });
   numericFields.forEach((field) => field.addEventListener('blur', () => applyFilters()));
   form.addEventListener('catalog:flush', () => applyFilters());
@@ -254,7 +237,6 @@ export function initCatalogFilters(page: HTMLElement, query: string, initial: UR
       max.value = '';
       ratingMin.value = '';
       ratingMax.value = '';
-      numericFields.forEach((field) => confirmed.set(field, ''));
       form.querySelectorAll<HTMLInputElement>('input[name=category], input[name=seller]').forEach((input) => {
         input.checked = false;
       });

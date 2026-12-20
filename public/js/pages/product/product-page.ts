@@ -4,6 +4,7 @@ import { updateCartMarkup } from '../../components/cart/cart-dom.js';
 import { initCart } from '../../components/cart/cart.js';
 import { mapApiProduct } from '../../data/map-api-product.js';
 import { productCartControlsTemplate, productDetailTemplate, productPageTemplate } from '../../templates/templates.js';
+import { productUrl } from '../../shared/product-url.js';
 import { loadProduct } from './load-product.js';
 import { initProductReviews, productReviewsView } from './product-reviews.js';
 
@@ -69,6 +70,8 @@ export async function renderProductPage(app: HTMLElement, id: number, navigate: 
   }
 
   const mapped = mapApiProduct(product);
+  const canonical = productUrl(id, mapped.title);
+  if (window.location.pathname !== canonical) window.history.replaceState(window.history.state, '', canonical + window.location.search);
   document.title = `VibeMarket — ${mapped.title}`;
   const photos = Array.isArray(mapped.images) ? mapped.images.filter((url) => typeof url === 'string' && url.trim()) : [];
   body.innerHTML = productDetailTemplate({

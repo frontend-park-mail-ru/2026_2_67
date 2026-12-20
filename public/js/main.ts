@@ -3,6 +3,17 @@ import { renderCatalogPage } from './pages/catalog/catalog.js';
 import { renderLoginPage } from './pages/login/login.js';
 import { renderSignupPage } from './pages/signup/signup.js';
 import { renderProfilePage } from './pages/profile/profile.js';
+
+const offlineNotice = document.createElement('p');
+offlineNotice.setAttribute('role', 'status');
+offlineNotice.textContent = 'Офлайн: ранее загруженные публичные данные могут быть устаревшими. Оформление заказа требует сети.';
+offlineNotice.hidden = navigator.onLine;
+document.body.prepend(offlineNotice);
+window.addEventListener('offline', () => { offlineNotice.hidden = false; });
+window.addEventListener('online', () => { offlineNotice.hidden = true; });
+navigator.serviceWorker?.addEventListener('message', (event) => {
+  if (event.data?.offline === true) offlineNotice.hidden = false;
+});
 import { renderCartPage } from './pages/cart/cart-page.js';
 import { renderCheckoutPage } from './pages/checkout/checkout-page.js';
 import { renderOrdersPage } from './pages/orders/orders.js';

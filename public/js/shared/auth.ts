@@ -93,6 +93,7 @@ function clearSession(): void {
   accessToken = null;
   userId = null;
   currentUser = null;
+  if (typeof window !== 'undefined') window.dispatchEvent(new window.Event('auth:session-cleared'));
   refreshAvatarCacheVersion();
   localStorage.removeItem(ACCESS_TOKEN_KEY);
   localStorage.removeItem(USER_ID_KEY);
