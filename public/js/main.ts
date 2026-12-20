@@ -8,6 +8,7 @@ import { renderCheckoutPage } from './pages/checkout/checkout-page.js';
 import { renderOrdersPage } from './pages/orders/orders.js';
 import { renderProductPage } from './pages/product/product-page.js';
 import { renderCategories } from './components/categories/categories.js';
+import { initNotifications } from './components/notifications/notifications.js';
 import { initSearch } from './components/search/search.js';
 import { initWinterMode, toggleWinterMode } from './components/winter-mode.js';
 import { getCurrentUser, logout, restoreSession } from './shared/auth.js';
@@ -47,8 +48,10 @@ try {
 } catch {
   applyTheme('light');
 }
-new MutationObserver(() => applyTheme(document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'))
-  .observe(app, { childList: true });
+new MutationObserver(() => {
+  applyTheme(document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light');
+  initNotifications(app);
+}).observe(app, { childList: true });
 
 const pathsByPage: Record<string, string> = { catalog: '/', login: '/login', signup: '/signup', profile: '/profile', cart: '/cart', checkout: '/checkout', orders: '/orders' };
 const pageTitles: Record<string, string> = {

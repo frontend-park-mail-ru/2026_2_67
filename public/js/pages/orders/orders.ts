@@ -243,6 +243,7 @@ export async function renderOrdersPage(app: HTMLElement): Promise<void> {
     if (entries.some((entry) => entry.isIntersecting) && !failed) void loadOrders();
   }, { rootMargin: '400px' });
 
+  let targetOrder = /^#order-(\d+)$/.exec(window.location.hash)?.[1];
   async function loadOrders(): Promise<void> {
     if (!(list instanceof HTMLElement) || !(loading instanceof HTMLElement) || !(more instanceof HTMLButtonElement)
       || !(status instanceof HTMLInputElement) || !(sortBy instanceof HTMLInputElement)
@@ -289,6 +290,14 @@ export async function renderOrdersPage(app: HTMLElement): Promise<void> {
       if (cursor) seenCursors.add(cursor);
       hasMore = Boolean(cursor);
       if (seenIds.size === 0 && !hasMore) list.innerHTML = ordersListTemplate({ orders: [], filtered: Boolean(status.value) });
+      if (targetOrder) {
+        const heading = document.getElementById(`order-${targetOrder}`);
+        if (heading) {
+          heading.closest('article')?.querySelector<HTMLButtonElement>('[data-order-expand][aria-expanded="false"]')?.click();
+          heading.scrollIntoView?.({ block: 'center' });
+          targetOrder = undefined;
+        } else if (!hasMore) targetOrder = undefined;
+      }
       loading.textContent = '';
       more.textContent = 'Показать ещё';
       more.hidden = !hasMore;
@@ -304,7 +313,10 @@ export async function renderOrdersPage(app: HTMLElement): Promise<void> {
         isLoading = false;
         controller = null;
         list.setAttribute('aria-busy', 'false');
-        if (list.isConnected && hasMore && !failed) observer?.observe(sentinel as Element);
+        if (list.isConnected && hasMore && !failed) {
+          if (targetOrder) queueMicrotask(() => void loadOrders());
+          else observer?.observe(sentinel as Element);
+        }
       }
     }
   }
