@@ -57,8 +57,6 @@ new MutationObserver(() => {
 
 const pathsByPage: Record<string, string> = { catalog: '/', login: '/login', signup: '/signup', profile: '/profile', cart: '/cart', checkout: '/checkout', orders: '/orders', recommendations: '/recommendations', promocodes: '/promocodes' };
 const pageTitles: Record<string, string> = {
-  '/promocodes': 'Ваши промокоды',
-  '/recommendations': 'Рекомендуем вам',
   '/': 'Каталог товаров',
   '/login': 'Вход',
   '/signup': 'Регистрация',
@@ -66,11 +64,13 @@ const pageTitles: Record<string, string> = {
   '/cart': 'Корзина',
   '/checkout': 'Оформление заказа',
   '/orders': 'Мои заказы',
+  '/recommendations': 'Рекомендуем вам',
+  '/promocodes': 'Ваши промокоды',
 };
-const routes: Record<string, () => void> = {
+const routes: Record<string, (historyNavigation?: boolean) => boolean | void> = {
   '/promocodes': () => renderPromocodesPage(app),
   '/recommendations': () => renderRecommendationsPage(app),
-  '/': () => renderCatalogPage(app),
+  '/': (historyNavigation) => renderCatalogPage(app, 'new', historyNavigation),
   '/login': () => renderLoginPage(app, () => navigate('/')),
   '/signup': () => renderSignupPage(app, () => navigate('/')),
   '/profile': () => renderProfilePage(app),
@@ -81,9 +81,9 @@ const routes: Record<string, () => void> = {
 
 /**
  * Renders the page for the current URL and normalizes unknown routes to the catalog.
- * @returns {void}
+ * Returns true when the catalog restores a saved product-card position.
  */
-function renderCurrentRoute(): void {
+function renderCurrentRoute(historyNavigation = false): boolean {
   void loadSettings();
   closeSearch();
   if (requiresAuthentication(window.location.pathname, getCurrentUser())) {
@@ -95,34 +95,54 @@ function renderCurrentRoute(): void {
     document.title = 'VibeMarket — Товар';
     void renderProductPage(app, productRoute.id, navigate, productRoute.slug);
     void renderCategories(app);
-    return;
+    return false;
   }
 
   const renderPage = routes[window.location.pathname];
   if (renderPage) {
-    let title = pageTitles[window.location.pathname];
-    if (window.location.pathname === '/') {
-      const params = new URLSearchParams(window.location.search);
-      const category = params.get('category')?.trim();
-      const seller = params.get('seller')?.trim();
-      const query = params.get('query')?.trim();
-      if (category) title = category;
-      if (seller && !category) title = `Продавец: ${seller}`;
-      if (query) title = `Поиск: ${query}`;
-      if (category && query) title = `${category} — поиск: ${query}`;
-      if (seller && query && !category) title = `Продавец: ${seller} — поиск: ${query}`;
+    if (window.location.pathname !== '/') {
+      document.title = `VibeMarket — ${pageTitles[window.location.pathname]}`;
     }
-    document.title = `VibeMarket — ${title}`;
-    renderPage();
+    const restoredCatalog = renderPage(historyNavigation) === true;
     applyTheme(document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light');
     if (window.location.pathname !== '/') void renderCategories(app);
-    return;
+    return restoredCatalog;
   }
 
   window.history.replaceState({}, '', '/');
   document.title = 'VibeMarket — Каталог товаров';
   routes['/']();
   applyTheme(document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light');
+  return false;
+}
+
+let cancelScrollRestore = () => {};
+
+function restorePageScroll(savedY: number): void {
+  if (savedY <= 0) return;
+
+  // The target may be below content that is still loading.
+  const listeners = new AbortController();
+  function tryRestore() {
+    window.scrollTo(0, savedY);
+    if (Math.abs(window.scrollY - savedY) <= 1) cancelScrollRestore();
+  }
+  const resize = new ResizeObserver(tryRestore);
+  const timeout = window.setTimeout(() => {
+    tryRestore();
+    cancelScrollRestore();
+  }, 4000);
+  cancelScrollRestore = () => {
+    resize.disconnect();
+    window.clearTimeout(timeout);
+    listeners.abort();
+    cancelScrollRestore = () => {};
+  };
+  for (const event of ['pointerdown', 'wheel', 'touchstart', 'keydown']) {
+    window.addEventListener(event, cancelScrollRestore, { signal: listeners.signal, passive: true });
+  }
+  resize.observe(app);
+  tryRestore();
 }
 
 /**
@@ -131,10 +151,13 @@ function renderCurrentRoute(): void {
  * @returns {void}
  */
 function navigate(path: string, fromProductLink = false): void {
+  cancelScrollRestore();
   closeCatalogMenu();
-  if (window.location.pathname + window.location.search !== path) {
+  if (window.location.href !== new URL(path, window.location.href).href) {
+    window.history.replaceState({ ...window.history.state, pageScrollY: window.scrollY }, '');
     window.history.pushState(fromProductLink ? { productFrom: window.location.pathname + window.location.search } : {}, '', path);
   }
+  window.scrollTo(0, 0);
   renderCurrentRoute();
 }
 
@@ -259,9 +282,17 @@ async function startApplication(): Promise<void> {
         if (button instanceof HTMLElement) button.focus();
       }
     });
-    window.addEventListener('popstate', () => {
+    window.history.scrollRestoration = 'manual';
+    window.addEventListener('popstate', (event) => {
+      cancelScrollRestore();
       closeCatalogMenu();
-      renderCurrentRoute();
+      const target = window.location.href;
+      window.scrollTo(0, 0);
+      const restoredCatalog = renderCurrentRoute(true);
+      const savedY = event.state?.pageScrollY;
+      if (!restoredCatalog && target === window.location.href && !window.location.hash && typeof savedY === 'number') {
+        restorePageScroll(savedY);
+      }
     });
     await restoreSession();
     window.setInterval(loadSettings, 15000);
