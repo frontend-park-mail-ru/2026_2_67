@@ -113,7 +113,6 @@ export function renderPromocodesPage(app: HTMLElement): void {
           <a class="profile-page__menu-item" href="/profile" data-page="profile">Профиль</a>
           <a class="profile-page__menu-item" href="/orders" data-page="orders">Заказы</a>
           <a class="profile-page__menu-item profile-page__menu-item--current" href="/promocodes" aria-current="page">Промокоды</a>
-          <button class="profile-page__menu-item" type="button" data-action="logout">Выход</button>
         </nav>
       </aside>
       <section class="profile-page__information" aria-labelledby="available-promos">
