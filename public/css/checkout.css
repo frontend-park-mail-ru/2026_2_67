@@ -141,26 +141,49 @@
 .checkout-page__pickup-marker-button {
   position: absolute;
   z-index: 1;
+  display: grid;
+  place-items: end center;
   width: 44px;
   height: 44px;
   padding: 0;
-  border: 1px solid var(--vm-border);
-  border-radius: var(--button-radius);
-  background: var(--vm-surface);
-  color: var(--vm-text);
-  font-weight: 600;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
   cursor: pointer;
-  transform: translate(-50%, -50%);
+  transform: translate(-50%, -100%);
 }
 
-.checkout-page__pickup-marker-button:hover {
-  background: var(--vm-hover);
+.checkout-page__pickup-marker-button svg {
+  display: block;
+  width: 28px;
+  height: 36px;
+  pointer-events: none;
+}
+
+.checkout-page__pickup-marker-button path {
+  fill: var(--vm-surface);
+  stroke: var(--vm-text);
+  stroke-width: 1.5;
+}
+
+.checkout-page__pickup-marker-button circle {
+  fill: var(--vm-text);
+}
+
+.checkout-page__pickup-marker-button:hover path {
+  fill: var(--vm-hover);
 }
 
 .checkout-page__pickup-marker-button[aria-pressed='true'] {
-  border-color: var(--vm-dark);
-  background: var(--vm-dark);
-  color: var(--vm-surface);
+  z-index: 2;
+}
+
+.checkout-page__pickup-marker-button[aria-pressed='true'] path {
+  fill: var(--vm-dark);
+}
+
+.checkout-page__pickup-marker-button[aria-pressed='true'] circle {
+  fill: var(--vm-surface);
 }
 
 .checkout-page__map-controls {

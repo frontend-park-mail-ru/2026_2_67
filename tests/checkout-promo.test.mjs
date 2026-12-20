@@ -82,8 +82,13 @@ test('checkout validates, applies, removes and rechecks a manually entered promo
   assert.equal(input.disabled, true);
   el('.checkout-page__pickup-button').click();
   await tick();
-  el('.checkout-page__pickup-marker-button').click();
+  const marker = el('.checkout-page__pickup-marker-button');
+  assert.equal(marker.textContent.trim(), '');
+  assert.ok(marker.querySelector('svg[aria-hidden="true"] path'));
+  assert.ok(marker.getAttribute('aria-label'));
+  marker.click();
   await tick();
+  assert.equal(marker.getAttribute('aria-pressed'), 'true');
   assert.equal(input.disabled, false);
   assert.equal(order.disabled, false);
   assert.equal(total.textContent, formatMoney(1500));
