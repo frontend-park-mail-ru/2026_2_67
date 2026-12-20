@@ -1,3 +1,4 @@
+import { renderPromocodesPage } from './components/promocodes/promocodes.js';
 import { renderRecommendationsPage } from './components/recommendations/recommendations.js';
 import { loadTemplates } from './templates/templates.js';
 import { renderCatalogPage } from './pages/catalog/catalog.js';
@@ -54,8 +55,9 @@ new MutationObserver(() => {
   initNotifications(app);
 }).observe(app, { childList: true });
 
-const pathsByPage: Record<string, string> = { catalog: '/', login: '/login', signup: '/signup', profile: '/profile', cart: '/cart', checkout: '/checkout', orders: '/orders', recommendations: '/recommendations' };
+const pathsByPage: Record<string, string> = { catalog: '/', login: '/login', signup: '/signup', profile: '/profile', cart: '/cart', checkout: '/checkout', orders: '/orders', recommendations: '/recommendations', promocodes: '/promocodes' };
 const pageTitles: Record<string, string> = {
+  '/promocodes': 'Ваши промокоды',
   '/recommendations': 'Рекомендуем вам',
   '/': 'Каталог товаров',
   '/login': 'Вход',
@@ -66,6 +68,7 @@ const pageTitles: Record<string, string> = {
   '/orders': 'Мои заказы',
 };
 const routes: Record<string, () => void> = {
+  '/promocodes': () => renderPromocodesPage(app),
   '/recommendations': () => renderRecommendationsPage(app),
   '/': () => renderCatalogPage(app),
   '/login': () => renderLoginPage(app, () => navigate('/')),

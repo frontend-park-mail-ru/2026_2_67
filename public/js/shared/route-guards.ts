@@ -1,4 +1,4 @@
-const authenticatedRoutes = new Set(['/cart', '/checkout', '/orders']);
+const authenticatedRoutes = new Set(['/cart', '/checkout', '/orders', '/promocodes']);
 
 export interface CheckoutState {
   isPageActive: boolean;

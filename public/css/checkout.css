@@ -415,3 +415,25 @@
     height: 64px;
   }
 }
+
+.checkout-page__promo-form .promo-choose-link {
+  display: inline-block;
+  margin-top: 8px;
+  font-size: 13px;
+}
+.checkout-page__promo-controls input {
+  background: var(--vm-subtle);
+  border-radius: 12px;
+}
+.checkout-page__promo-controls .checkout-page__promo-apply {
+  border-radius: 12px;
+  background: var(--vm-subtle);
+  color: var(--vm-text);
+}
+.checkout-page__promo-controls .checkout-page__promo-remove {
+  border-radius: 10px;
+  min-width: 44px;
+}
+.cart-page__summary h2 { margin: 0 0 14px; font-size: 20px; }
+.cart-page__summary .checkout-page__promo-form { margin: 12px 0; }
+.cart-page__summary .checkout-page__promo-row { margin-bottom: 10px; }

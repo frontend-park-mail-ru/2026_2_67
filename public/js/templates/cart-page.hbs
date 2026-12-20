@@ -7,6 +7,21 @@
         <div class="cart-page__items"></div>
       </section>
       <aside class="cart-page__summary" aria-label="Сумма заказа">
+        <h2>Сумма заказа</h2>
+        <div class="checkout-page__summary-row"><span>Товары</span><strong data-cart-subtotal></strong></div>
+        <form class="checkout-page__promo-form" data-cart-promo>
+          <label for="cart-promocode">Промокод</label>
+          <div class="checkout-page__promo-controls">
+            <input id="cart-promocode" type="text" placeholder="Введите код" autocomplete="off">
+            <button type="submit" class="checkout-page__promo-apply">Применить</button>
+            <button type="button" class="checkout-page__promo-remove" aria-label="Удалить промокод" hidden>×</button>
+          </div>
+          <button type="button" class="promo-choose-link" data-promo-choose>Выбрать из доступных</button>
+          <p class="checkout-page__promo-status" role="status"></p>
+        </form>
+        <div class="checkout-page__summary-row checkout-page__promo-row" hidden>
+          <span>Скидка по промокоду</span><strong class="checkout-page__promo-saving"></strong>
+        </div>
         <div class="cart-page__total">
           <span>Итого</span>
           <strong class="cart-page__total-price"></strong>
