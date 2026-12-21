@@ -221,7 +221,7 @@ export function initCatalogFilters(page: HTMLElement, query: string, initial: UR
     clearTimeout(applyTimer);
     if (!page.isConnected) return;
     if (commit) {
-      if (!validate()) return;
+      commitGroup([min, max], validate, error);
       commitGroup([ratingMin, ratingMax], updateRating, ratingError);
     } else if (!validate() || !updateRating()) return;
     if (!form.reportValidity()) return;

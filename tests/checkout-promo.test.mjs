@@ -21,9 +21,6 @@ test('checkout validates, applies, removes and rechecks a manually entered promo
   const cartPromoBodies = [];
   let rejectOrderPromo = false;
   let goodPromoTotal = 1350;
-  let previewFailure = 0;
-  let holdPreview = false;
-  let releasePreview;
   globalThis.fetch = async (url, options = {}) => {
     const path = String(url);
     if (path.startsWith('file:')) return new Response(readFileSync(new URL(path), 'utf8'));
@@ -44,8 +41,6 @@ test('checkout validates, applies, removes and rechecks a manually entered promo
     if (path.endsWith('/basket/preview')) {
       const body = JSON.parse(options.body);
       previewBodies.push(body);
-      if (holdPreview) await new Promise((resolve) => { releasePreview = resolve; });
-      if (previewFailure) return Response.json({}, { status: previewFailure });
       if (body.promocode === 'BAD') {
         return Response.json({ promocodeErrMessage: 'Промокод истёк' }, { status: 422 });
       }
@@ -154,34 +149,6 @@ test('checkout validates, applies, removes and rechecks a manually entered promo
   assert.equal(saving.textContent, `−${formatMoney(150)}`);
   assert.equal(total.textContent, formatMoney(1350));
 
-  holdPreview = true;
-  goodPromoTotal = 1200;
-  app.querySelectorAll('.checkout-page__pickup-marker-button')[1].click();
-  await tick();
-  assert.equal(row.hidden, false);
-  assert.equal(total.textContent, formatMoney(1350));
-  assert.equal(saving.textContent, `−${formatMoney(150)}`);
-  assert.equal(input.value, 'GOOD');
-  assert.equal(el('.checkout-page__promo-apply').hidden, true);
-  assert.equal(el('.checkout-page__summary').getAttribute('aria-busy'), 'true');
-  holdPreview = false;
-  releasePreview();
-  await tick();
-  assert.equal(total.textContent, formatMoney(1200));
-  assert.equal(saving.textContent, `−${formatMoney(300)}`);
-  goodPromoTotal = 1350;
-  app.querySelectorAll('.checkout-page__pickup-marker-button')[0].click();
-  await tick();
-
-  previewFailure = 503;
-  app.querySelectorAll('.checkout-page__pickup-marker-button')[1].click();
-  await tick();
-  assert.equal(row.hidden, false);
-  assert.equal(total.textContent, formatMoney(1350));
-  assert.equal(saving.textContent, `−${formatMoney(150)}`);
-  assert.equal(order.disabled, true);
-  assert.equal(input.value, 'GOOD');
-  previewFailure = 0;
   app.querySelectorAll('.checkout-page__pickup-marker-button')[1].click();
   await tick();
   assert.deepEqual(previewBodies.at(-1), { longitude: 37.7, latitude: 55.8, promocode: 'GOOD' });
@@ -214,14 +181,6 @@ test('checkout validates, applies, removes and rechecks a manually entered promo
 
   await apply('GOOD');
   rejectOrderPromo = false;
-  const previewsBeforeOffline = previewBodies.length;
-  const ordersBeforeOffline = orderBodies.length;
-  Object.defineProperty(window.navigator, 'onLine', { configurable: true, value: false });
-  order.click();
-  await tick();
-  assert.equal(previewBodies.length, previewsBeforeOffline);
-  assert.equal(orderBodies.length, ordersBeforeOffline);
-  Object.defineProperty(window.navigator, 'onLine', { configurable: true, value: true });
   order.click();
   await tick();
   assert.deepEqual(orderBodies.at(-1), { pickupPointId: 8, promocode: 'GOOD' });

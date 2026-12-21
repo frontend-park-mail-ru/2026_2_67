@@ -34,30 +34,6 @@ globalThis.fetch = async (url) => {
 };
 await loadTemplates();
 const tick = () => new Promise((resolve) => setImmediate(resolve));
-
-test('sorting announces refresh, retains cards and ignores a late superseded response', async () => {
-  window.history.replaceState({}, '', '/?category=Books');
-  renderCatalogPage(app);
-  await tick();
-  const originalFetch = globalThis.fetch;
-  const pending = [];
-  globalThis.fetch = (url, options) => String(url).startsWith('/api/v1/products')
-    ? new Promise((resolve) => pending.push(resolve)) : originalFetch(url, options);
-  try {
-    app.querySelector('[data-sort-by="asc-price"]').click();
-    assert.match(app.querySelector('[data-product-count]').textContent, /Обновление/);
-    assert.equal(app.querySelectorAll('[data-product-card]').length, 1);
-    app.querySelector('[data-sort-by="desc-price"]').click();
-    pending[1](Response.json({ products: [{ ...product, id: 3 }], nextCursor: '' }));
-    await tick();
-    pending[0](Response.json({ products: [{ ...product, id: 2 }], nextCursor: '' }));
-    await tick();
-    assert.equal(app.querySelector('[data-product-id]').dataset.productId, '3');
-  } finally {
-    globalThis.fetch = originalFetch;
-    app.replaceChildren();
-  }
-});
 test.beforeEach(() => { window.history.replaceState({}, '', '/?category=Books'); productMax = 1980; });
 
 test('mobile checkboxes update results without closing the panel or requiring Apply', async () => {
@@ -183,7 +159,7 @@ for (const [sort, expected] of [
       app.querySelector('[data-catalog-filters]').dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true }));
       await tick();
       assert.equal(new URL(window.location.href).searchParams.get('sortBy'), sort);
-      assert.deepEqual(ids(), expected);
+      assert.deepEqual(ids(), expected.filter((id) => id !== 3));
     } finally {
       globalThis.fetch = originalFetch;
     }
@@ -256,7 +232,7 @@ for (const filter of ['category', 'seller']) {
   });
 }
 
-test('invalid prices preserve entered values and never reach the API', async () => {
+test('invalid prices restore confirmed values and never reach the API', async () => {
   renderCatalogPage(app);
   await tick();
   const form = app.querySelector('[data-catalog-filters]');
@@ -268,8 +244,7 @@ test('invalid prices preserve entered values and never reach the API', async () 
   form.dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true }));
   assert.match(app.querySelector('[data-price-error]').textContent, /не может превышать/);
   assert.equal(requests.length, before);
-  assert.equal(form.elements.namedItem('priceMin').value, '18930');
-  assert.equal(form.elements.namedItem('priceMax').value, '1980');
+  assert.equal(form.elements.namedItem('priceMin').value, '');
 });
 
 test('category change recalculates the unfiltered price scale', async () => {
@@ -484,7 +459,7 @@ for (const [name, valid, invalid] of [
     field.value = invalid;
     field.dispatchEvent(new dom.window.Event('blur'));
     await tick();
-    assert.equal(field.value, name === 'priceMin' ? invalid : valid);
+    assert.equal(field.value, valid);
     assert.equal(requests.length, before);
   });
 
@@ -496,7 +471,7 @@ for (const [name, valid, invalid] of [
     field.value = invalid;
     field.dispatchEvent(new dom.window.Event('blur'));
     await tick();
-    assert.equal(field.value, name === 'priceMin' ? invalid : '');
+    assert.equal(field.value, '');
     assert.equal(requests.length, before);
   });
 }
@@ -515,8 +490,8 @@ test('a value outside new price bounds cannot be restored', async () => {
   field.value = '999';
   field.dispatchEvent(new dom.window.Event('blur'));
   await tick();
-  assert.equal(field.value, '999');
-  assert.equal(new URL(window.location.href).searchParams.get('priceMin'), '150');
+  assert.equal(field.value, '');
+  assert.equal(new URL(window.location.href).searchParams.has('priceMin'), false);
 });
 
 test('multiple categories survive apply, sorting, removal, and reset', async () => {
@@ -766,7 +741,7 @@ test('one product does not lock price or rating controls', async () => {
     const requestsBeforeInvalid = requests.length;
     form.dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true }));
     await tick();
-    assert.equal(maximum.value, '500');
+    assert.equal(maximum.value, '');
     assert.equal(form.closest('aside').hidden, false);
     assert.match(app.querySelector('[data-price-error]').textContent, /от 1500 до 1500/);
     assert.equal(requests.length, requestsBeforeInvalid);

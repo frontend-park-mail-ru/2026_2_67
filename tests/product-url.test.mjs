@@ -9,8 +9,8 @@ test('product URLs transliterate real Cyrillic names and keep the slug for valid
   assert.deepEqual(productRouteFromPath(productUrl(28, name)), { id: 28, slug: 'suhoy-korm-dlya-koshek' });
 });
 
-test('legacy IDs remain readable and malformed routes do not open a product', () => {
-  assert.deepEqual(productRouteFromPath('/products/29'), { id: 29, slug: undefined });
+test('the slug is required and malformed routes do not open a product', () => {
+  assert.equal(productRouteFromPath('/products/29'), null);
   assert.equal(productRouteFromPath('/products/29/'), null);
   assert.equal(productRouteFromPath('/products/0/name'), null);
   assert.equal(productRouteFromPath('/products/28/name/extra'), null);

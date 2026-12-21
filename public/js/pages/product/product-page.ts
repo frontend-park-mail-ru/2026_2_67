@@ -1,4 +1,3 @@
-import { productUrl } from '../../shared/product-url.js';
 import { renderRecommendations, updateRecommendationCart } from '../../components/recommendations/recommendations.js';
 import { settings, watchSettings } from '../../shared/onlineconf.js';
 import { authorizedFetch, getCurrentUser } from '../../shared/auth.js';
@@ -82,8 +81,6 @@ export async function renderProductPage(app: HTMLElement, id: number, navigate: 
     void renderRecommendations(recommendations, `/products/${id}/together`, 'С этим покупают', cart);
   }
   const mapped = mapApiProduct(product);
-  const canonical = productUrl(id, mapped.title);
-  if (window.location.pathname !== canonical) window.history.replaceState(window.history.state, '', canonical + window.location.search);
   document.title = `VibeMarket — ${mapped.title}`;
   const photos = Array.isArray(mapped.images) ? mapped.images.filter((url) => typeof url === 'string' && url.trim()) : [];
   body.innerHTML = productDetailTemplate({
