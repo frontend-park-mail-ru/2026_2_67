@@ -19,8 +19,8 @@ export function productUrl(id: number, name: string): string {
   return `/products/${id}/${productSlug(name)}`;
 }
 
-export function productRouteFromPath(pathname: string): { id: number; slug: string } | null {
-  const match = /^\/products\/([1-9]\d*)\/([a-z0-9]+(?:-[a-z0-9]+)*)$/.exec(pathname);
+export function productRouteFromPath(pathname: string): { id: number; slug?: string } | null {
+  const match = /^\/products\/([1-9]\d*)(?:\/([a-z0-9]+(?:-[a-z0-9]+)*))?$/.exec(pathname);
   if (!match) return null;
   const id = Number(match[1]);
   return Number.isSafeInteger(id) ? { id, slug: match[2] } : null;

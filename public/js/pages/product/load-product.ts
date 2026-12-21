@@ -20,7 +20,7 @@ export async function fetchProduct(id: number): Promise<ApiProduct | null> {
   return isProduct(item, id) ? item : null;
 }
 
-export async function loadProduct(id: number, allowSavedProduct = true): Promise<ApiProduct | null> {
+export async function loadProduct(id: number): Promise<ApiProduct | null> {
   if (!Number.isSafeInteger(id) || id <= 0) return null;
   try {
     const item = await fetchProduct(id);
@@ -32,7 +32,7 @@ export async function loadProduct(id: number, allowSavedProduct = true): Promise
     // A usable catalog snapshot can still open the product.
   }
 
-  const remembered = allowSavedProduct ? rememberedProduct(id) : null;
+  const remembered = rememberedProduct(id);
   if (remembered) return { ...remembered, canReview: false, wasReview: false };
 
   const seenCursors = new Set<string>();
@@ -42,7 +42,7 @@ export async function loadProduct(id: number, allowSavedProduct = true): Promise
     seenCursors.add(cursor);
     try {
       const path = cursor ? `/products?${new URLSearchParams({ cursor })}` : '/products';
-      const response = await authorizedFetch(path, allowSavedProduct ? undefined : { cache: 'no-store' });
+      const response = await authorizedFetch(path);
       if (!response.ok) break;
       const result: unknown = await response.json();
       if (typeof result !== 'object' || result === null || !('products' in result) || !Array.isArray(result.products)) break;
