@@ -93,7 +93,7 @@ function renderCurrentRoute(historyNavigation = false): boolean {
   const productRoute = productRouteFromPath(window.location.pathname);
   if (productRoute) {
     document.title = 'VibeMarket — Товар';
-    void renderProductPage(app, productRoute.id, navigate);
+    void renderProductPage(app, productRoute.id, navigate, productRoute.slug);
     void renderCategories(app);
     return false;
   }

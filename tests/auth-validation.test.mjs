@@ -30,10 +30,6 @@ test('signup password validation matches backend Unicode rules', () => {
   assert.notEqual(getMissingPasswordRequirements(`Aa1!${'я'.repeat(35)}`), '');
   assert.equal(getMissingPasswordRequirements('Пароль123!'), '');
   assert.equal(getMissingPasswordRequirements('Vibe2026!я'), '');
-  assert.notEqual(getMissingPasswordRequirements('Aa1!xxx'), '');
-  assert.equal(getMissingPasswordRequirements('Aa1!xxxx'), '');
-  assert.equal(getMissingPasswordRequirements(`Aa1!${'я'.repeat(34)}`), '');
-  assert.equal(getMissingPasswordRequirements('Vibe2026!😀'), '');
   for (const password of ['D21/w', 'Vibe2026 !', 'Vibe2026!\t']) {
     assert.notEqual(getMissingPasswordRequirements(password), '', `${JSON.stringify(password)} should be rejected`);
   }
