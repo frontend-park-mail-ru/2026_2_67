@@ -2593,17 +2593,14 @@ a:focus-visible, button:focus-visible {
 }
 .recommendations__page { flex: 1; min-width: 0; }
 .recommendations__page h1 { margin: 0 0 16px; }
-.recommendations__feed .product-card__price { min-height: 2.9em; align-content: start; }
-.recommendations__feed .product-card__title { min-height: 4.5em; }
-.recommendations__feed .product-card__reviews { min-height: 2.8em; align-content: start; }
 .recommendations__page > [role="status"] { min-height: 1.45em; }
-@media (max-width: 600px) {
-  /* Reserve the third control row used by products already in the cart. */
-  .recommendations__feed .product-card__cart-actions { min-height: calc(62px + 4px + 1.45 * 12px); align-content: start; }
-}
 .recommendations__page > .recommendations__more[hidden] { display: block; visibility: hidden; }
 .recommendations__skeleton { background: var(--vm-subtle); }
 .recommendations__skeleton > * { visibility: hidden; }
+.recommendations__skeleton .product-card__title { min-height: 4.5em; }
+@media (min-width: 351px) and (max-width: 600px) {
+  .recommendations__skeleton .product-card__title { min-height: 3em; }
+}
 .recommendations__header, .recommendations__actions { display: flex; align-items: center; gap: 8px; }
 .recommendations__actions { margin-inline-start: auto; }
 :is(.recommendations__header, .recommendations__grid) {
