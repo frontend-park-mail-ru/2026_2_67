@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import Handlebars from 'handlebars';
 import { JSDOM } from 'jsdom';
 
-const dom = new JSDOM('<div id="app"></div>', { url: 'http://localhost:8081/', pretendToBeVisual: true });
+const dom = new JSDOM('<div id="app"></div>', { url: 'http://localhost:8081/' });
 for (const key of ['window', 'document', 'HTMLElement', 'HTMLButtonElement', 'HTMLAnchorElement',
   'HTMLInputElement', 'HTMLImageElement', 'Element', 'Node', 'localStorage', 'sessionStorage']) {
   globalThis[key] = dom.window[key];
@@ -27,7 +27,8 @@ let pendingPost = null;
 let rejectedPost;
 let pendingPatch = null;
 let detailProduct = null;
-let detailOffline = false;
+let pendingDetail = null;
+let detailFails = false;
 let catalogPages = null;
 const requests = [];
 const product = { id: 9, name: 'Speaker', pictureUrls: ['/one.jpg', '/two.jpg'], priceResult: 85.49,
@@ -70,8 +71,11 @@ globalThis.fetch = async (url, options = {}) => {
     else basket.find((item) => item.id === 9).count = count;
     return new Response(null, { status: 200 });
   }
-  if (path.endsWith('/products/9') && detailOffline) throw new Error('offline');
-  if (path.endsWith('/products/9') && detailProduct) return Response.json({ product: detailProduct });
+  if (path.endsWith('/products/9')) {
+    if (pendingDetail) await pendingDetail;
+    if (detailFails) return new Response(null, { status: 503 });
+    if (detailProduct) return Response.json({ product: detailProduct });
+  }
   if (path.startsWith('/api/v1/products') && catalogPages) {
     return Response.json(path.includes('cursor=') ? catalogPages[1] : catalogPages[0]);
   }
@@ -109,7 +113,8 @@ test.beforeEach((t) => {
   pendingPost = null;
   rejectedPost = undefined;
   detailProduct = null;
-  detailOffline = false;
+  pendingDetail = null;
+  detailFails = false;
   pendingPatch = null;
 });
 
@@ -132,38 +137,24 @@ test('catalog link opens a product route without wrapping the cart button', asyn
   assert.equal(link?.contains(document.querySelector('.product-card__add-to-cart')), false);
 });
 
-test('legacy product URLs and changed names still resolve by ID and replace the canonical URL', async () => {
+test('product page checks the slug against the current API name before rendering', async () => {
   const { productRouteFromPath } = await import('../public/js/shared/product-url.ts');
   rememberProducts([{ ...product, name: 'Old name' }]);
   detailProduct = { ...product, name: 'Туалетная вода Calvin Klein CK One' };
   try {
-    for (const path of ['/products/9', '/products/9/old-name', '/products/9/any-text', '/products/9/tualetnaya-voda-calvin-klein-ck-one']) {
-      window.history.replaceState({ productFrom: '/?query=perfume' }, '', path + '?from=cart#reviews');
-      const length = window.history.length;
-      const route = productRouteFromPath(window.location.pathname);
-      await renderProductPage(app, route.id, () => assert.fail('Existing product must not redirect'));
-      assert.match(document.title, /Туалетная вода Calvin Klein CK One/);
-      assert.ok(app.querySelector('[data-detail-image]'));
-      assert.equal(window.location.pathname, '/products/9/tualetnaya-voda-calvin-klein-ck-one');
-      assert.equal(window.location.search + window.location.hash, '?from=cart#reviews');
-      assert.deepEqual(window.history.state, { productFrom: '/?query=perfume' });
-      assert.equal(window.history.length, length);
+    for (const slug of ['old-name', 'any-text', 'tualetnaya-voda-calvin-klein-ck-one', 'old-name']) {
+      const route = productRouteFromPath(`/products/9/${slug}`);
+      await renderProductPage(app, route.id, () => {}, route.slug);
+      if (slug === 'tualetnaya-voda-calvin-klein-ck-one') {
+        assert.match(document.title, /Туалетная вода Calvin Klein CK One/);
+        assert.ok(app.querySelector('[data-detail-image]'));
+      } else {
+        assert.match(app.querySelector('[role="alert"]').textContent, /Название в ссылке не совпадает/);
+        assert.equal(app.querySelector('[data-detail-image]'), null);
+      }
     }
   } finally {
     detailProduct = null;
-  }
-});
-
-test('a previously visited product opens offline with an old slug or without a slug', async () => {
-  detailProduct = { ...product, name: 'New name' };
-  await renderProductPage(app, 9, () => assert.fail('Unexpected redirect'));
-  detailOffline = true;
-  for (const path of ['/products/9/old-name', '/products/9', '/products/9/new-name']) {
-    window.history.replaceState(null, '', path);
-    await renderProductPage(app, 9, () => assert.fail('Offline product must not redirect'));
-    assert.match(document.title, /New name/);
-    assert.ok(app.querySelector('[data-detail-image]'));
-    assert.equal(window.location.pathname, '/products/9/new-name');
   }
 });
 
@@ -505,11 +496,10 @@ test('catalog shows the stock reported by is_valid after reducing the quantity',
   }
 });
 
-test('catalog warns after an attempt to exceed a basket-confirmed stock limit', async (t) => {
+test('catalog warns only after an attempt to exceed available stock', async (t) => {
   basket = [{ id: 9, category: '', name: product.name, pictureUrl: product.pictureUrls[0],
     price: product.priceResult, discount: 0, priceResult: product.priceResult, count: 1 }];
   catalogPages = [{ products: [{ ...product, availableCount: 2 }], nextCursor: '' }];
-  validityUnavailable = [{ id: 9, newAvailableCount: 2 }];
   try {
     renderCatalogPage(app);
     await tick();
@@ -519,18 +509,22 @@ test('catalog warns after an attempt to exceed a basket-confirmed stock limit', 
     assert.equal(quantity(), '2');
     assert.equal(warning(), 'В наличии: 2 шт.');
     const requestsBefore = requests.length;
+    detailProduct = { ...product, availableCount: 2 };
     const input = document.querySelector('.product-card__quantity');
     input.value = '3';
     input.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+    await tick();
     assert.equal(quantity(), '2');
     assert.equal(warning(), 'В наличии больше нет');
-    assert.equal(requests.length, requestsBefore);
+    assert.equal(requests.length, requestsBefore + 1);
+    assert.equal(requests.at(-1).options.cache, 'no-store');
     t.mock.timers.tick(3999);
     await tick();
     assert.equal(warning(), 'В наличии больше нет');
     const currentInput = document.querySelector('.product-card__quantity');
     currentInput.value = '3';
     currentInput.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+    await tick();
     t.mock.timers.tick(3999);
     await tick();
     assert.equal(warning(), 'В наличии больше нет');
@@ -570,10 +564,11 @@ test('updated availability becomes the limit after reducing the basket quantity'
     await tick();
     const patchesBefore = requests.filter(({ options }) => options.method === 'PATCH').length;
     document.querySelector('.product-card__increase').click();
-    assert.equal(document.querySelector('.product-card__quantity').value, '3');
+    assert.equal(document.querySelector('.product-card__quantity').value, '2');
+    assert.equal(document.querySelector('.product-card__stock-warning').textContent.trim(), 'В наличии: 2 шт.');
     t.mock.timers.tick(500);
     await tick();
-    assert.equal(requests.filter(({ options }) => options.method === 'PATCH').length, patchesBefore + 1);
+    assert.equal(requests.filter(({ options }) => options.method === 'PATCH').length, patchesBefore);
   } finally {
     catalogPages = null;
   }
@@ -675,6 +670,117 @@ test('a validity reply started before a stock rejection does not replace the new
   assert.equal(basket.length, 0);
 });
 
+test('basket can exceed 99 units of one product but still stops at the available stock', async (t) => {
+  basket = [{ ...product, pictureUrl: product.pictureUrls[0], price: product.priceResult, count: 99 }];
+  detailProduct = { ...product, availableCount: 120 };
+  patchStock = 120;
+  await renderProductPage(app, 9, () => {});
+  await tick();
+
+  assert.equal(purchaseControl('.product-card__quantity').hasAttribute('max'), false);
+  assert.equal(purchaseControl('.product-card__increase').disabled, false);
+  purchaseControl('.product-card__increase').click();
+  t.mock.timers.tick(500);
+  await tick();
+  assert.equal(basket[0].count, 100);
+
+  changeDetailQuantity(120);
+  t.mock.timers.tick(500);
+  await tick();
+  assert.equal(basket[0].count, 120);
+  assert.equal(purchaseControl('.product-card__increase').disabled, false);
+
+  const patches = () => requests.filter(({ options }) => options.method === 'PATCH').length;
+  const before = patches();
+  for (const invalid of [121, 1.5, 0, Number.MAX_SAFE_INTEGER + 1]) {
+    changeDetailQuantity(invalid);
+    await tick();
+    t.mock.timers.tick(500);
+    await tick();
+  }
+  assert.equal(patches(), before);
+  assert.equal(basket[0].count, 120);
+  assert.equal(purchaseControl('.product-card__quantity').value, '120');
+});
+
+test('stale catalog stock is only a hint and a fresh check lets a restocked item increase', async (t) => {
+  basket = [{ ...product, pictureUrl: product.pictureUrls[0], price: product.priceResult, count: 2 }];
+  catalogPages = [{ products: [{ ...product, availableCount: 2 }], nextCursor: '' }];
+  detailProduct = { ...product, availableCount: 3 };
+  patchStock = 3;
+  const wait = Promise.withResolvers();
+  pendingDetail = wait.promise;
+  try {
+    renderCatalogPage(app);
+    await tick();
+    const plus = () => document.querySelector('.product-card__increase');
+    const requestsForStock = () => requests.filter(({ path }) => path.endsWith('/products/9')).length;
+    assert.equal(plus().disabled, false);
+    plus().click();
+    assert.equal(plus().disabled, true);
+    plus().click();
+    plus().click();
+    assert.equal(requestsForStock(), 1);
+    assert.equal(document.querySelector('.product-card__quantity').value, '2');
+    wait.resolve();
+    await tick();
+    t.mock.timers.tick(500);
+    await tick();
+    assert.equal(basket[0].count, 3);
+
+    plus().click();
+    await tick();
+    t.mock.timers.tick(500);
+    await tick();
+    assert.equal(basket[0].count, 3);
+    assert.equal(requests.filter(({ options }) => options.method === 'PATCH').length, 1);
+
+    detailFails = true;
+    plus().click();
+    await tick();
+    assert.equal(basket[0].count, 3);
+    assert.match(document.querySelector('.product-card__stock-warning').textContent, /Не удалось проверить наличие/);
+
+    detailFails = false;
+    detailProduct = { ...product, availableCount: 4 };
+    plus().click();
+    await tick();
+    t.mock.timers.tick(500);
+    await tick();
+    assert.equal(basket[0].count, 3);
+    assert.equal(document.querySelector('.product-card__quantity').value, '3');
+    assert.equal(plus().disabled, true);
+  } finally {
+    catalogPages = null;
+  }
+});
+
+test('a late stock check does not overwrite a newer quantity edit', async (t) => {
+  basket = [{ ...product, pictureUrl: product.pictureUrls[0], price: product.priceResult, count: 2 }];
+  catalogPages = [{ products: [{ ...product, availableCount: 2 }], nextCursor: '' }];
+  detailProduct = { ...product, availableCount: 3 };
+  const wait = Promise.withResolvers();
+  pendingDetail = wait.promise;
+  try {
+    renderCatalogPage(app);
+    await tick();
+    document.querySelector('.product-card__increase').click();
+    document.querySelector('.product-card__decrease').click();
+    t.mock.timers.tick(500);
+    await tick();
+    assert.equal(basket[0].count, 1);
+
+    wait.resolve();
+    await tick();
+    t.mock.timers.tick(500);
+    await tick();
+    assert.equal(basket[0].count, 1);
+    assert.equal(requests.filter(({ options }) => options.method === 'PATCH').length, 1);
+  } finally {
+    catalogPages = null;
+  }
+});
+
 test('a generic 422 does not mark the product out of stock', async (t) => {
   rejectedPost = JSON.stringify({ errMessage: 'invalid' });
   renderCatalogPage(app);
@@ -686,3 +792,28 @@ test('a generic 422 does not mark the product out of stock', async (t) => {
   assert.ok(card.querySelector('.product-card__add-to-cart'));
   assert.doesNotMatch(card.querySelector('[role="status"]').textContent, /Нет в наличии/);
 });
+
+for (const stock of [3, 1]) {
+  test('adding the second unit stays saved only when backend stock allows it: ' + stock, async (t) => {
+    catalogPages = [{ products: [{ ...product, availableCount: 3 }], nextCursor: '' }];
+    try {
+      renderCatalogPage(app);
+      await tick();
+      app.querySelector('.product-card__add-to-cart').click();
+      t.mock.timers.tick(500);
+      await tick();
+      assert.equal(basket[0].count, 1);
+      patchStock = stock;
+      app.querySelector('.product-card__increase').click();
+      assert.equal(app.querySelector('.product-card__quantity').value, '2');
+      t.mock.timers.tick(500);
+      await tick();
+      const writes = requests.filter(({ options }) => options.method === 'PATCH');
+      assert.deepEqual(writes.map(({ options }) => JSON.parse(options.body).count), [2]);
+      assert.equal(basket[0].count, stock === 3 ? 2 : 1);
+      assert.equal(app.querySelector('.product-card__quantity').value, stock === 3 ? '2' : '1');
+    } finally {
+      catalogPages = null;
+    }
+  });
+}

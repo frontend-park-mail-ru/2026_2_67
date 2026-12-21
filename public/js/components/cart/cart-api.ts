@@ -59,9 +59,9 @@ export async function getBasket(userId: string): Promise<BasketResponse> {
   return basket;
 }
 
-export async function getBasketValidity(userId: string, signal?: AbortSignal): Promise<BasketValidityResult> {
+export async function getBasketValidity(userId: string): Promise<BasketValidityResult> {
   try {
-    await requestBasket(`${basketPath(userId)}/is_valid`, { signal });
+    await requestBasket(`${basketPath(userId)}/is_valid`);
     return { products: [], isInvalid: false };
   } catch (error) {
     if (!(error instanceof BasketRequestError) || error.status !== 422) throw error;

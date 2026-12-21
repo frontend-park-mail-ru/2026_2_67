@@ -18,10 +18,6 @@ export function markRejectedCount(userId: string, productId: number, count: numb
   state(userId).set(productId, count);
 }
 
-export function forgetRejectedCount(userId: string, productId: number): void {
-  state(userId).delete(productId);
-}
-
 export function stockRejection(
   status: number, method: string, currentCount: number, requestedCount: number, body: string | null,
 ): { availableCount?: number } | null {

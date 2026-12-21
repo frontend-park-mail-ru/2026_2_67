@@ -146,9 +146,7 @@ function orderView(order: Order) {
 export async function renderOrdersPage(app: HTMLElement): Promise<void> {
   const user = getCurrentUser();
   app.innerHTML = ordersPageTemplate({ user, isOrders: true });
-  const page = app.querySelector('.orders-page');
-  if (!(page instanceof HTMLElement)) throw new Error('Не найдена страница заказов');
-  initCart(page, user?.userId);
+  initCart(app, user?.userId);
   const list = app.querySelector('.orders-page__list');
   const filters = app.querySelector('.orders-page__filters');
   const loading = app.querySelector('.orders-page__loading');
