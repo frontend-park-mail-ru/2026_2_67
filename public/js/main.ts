@@ -309,3 +309,14 @@ if ('serviceWorker' in navigator) {
 }
 
 startApplication();
+
+const offlineNotice = document.createElement('p');
+offlineNotice.setAttribute('role', 'status');
+offlineNotice.textContent = 'Офлайн: ранее загруженные публичные данные могут быть устаревшими. Непосещённые страницы недоступны. Оформление заказа требует сети.';
+offlineNotice.hidden = navigator.onLine;
+document.body.prepend(offlineNotice);
+window.addEventListener('offline', () => { offlineNotice.hidden = false; });
+window.addEventListener('online', () => { offlineNotice.hidden = true; });
+navigator.serviceWorker?.addEventListener('message', (event) => {
+  if (event.data?.offline === true) offlineNotice.hidden = false;
+});

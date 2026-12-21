@@ -178,6 +178,10 @@ export function renderCatalogPage(app: HTMLElement, sortBy = 'new', restoreHisto
   }
   const grid = requireHTMLElement(page, '.catalog-page__grid');
   const refreshError = requireHTMLElement(page, '[data-catalog-refresh-error]');
+  const countLabel = document.createElement('p');
+  countLabel.dataset.productCount = '';
+  countLabel.setAttribute('role', 'status');
+  refreshError.before(countLabel);
   const controls = page.querySelector<HTMLElement>('.catalog-page__mobile-row');
 
   function alignSortWithCards(): void {
@@ -629,6 +633,7 @@ export function renderCatalogPage(app: HTMLElement, sortBy = 'new', restoreHisto
       loadMoreWrap.hidden = true;
       if (!hadProducts) grid.innerHTML = '<p class="catalog-page__message" role="status">Загрузка товаров…</p>';
     }
+    if (!append && hadProducts && countLabel) countLabel.textContent = 'Обновление товаров…';
     refreshError.hidden = true;
     grid.setAttribute('aria-busy', 'true');
     loadMoreButton.disabled = true;
@@ -653,6 +658,7 @@ export function renderCatalogPage(app: HTMLElement, sortBy = 'new', restoreHisto
       loadMoreWrap.hidden = true;
     }
     failed = !loaded;
+    countLabel.textContent = '';
     isLoading = false;
     grid.setAttribute('aria-busy', 'false');
     loadMoreButton.disabled = false;
