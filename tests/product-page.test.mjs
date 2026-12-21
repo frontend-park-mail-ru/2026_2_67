@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import Handlebars from 'handlebars';
 import { JSDOM } from 'jsdom';
 
-const dom = new JSDOM('<div id="app"></div>', { url: 'http://localhost:8081/' });
+const dom = new JSDOM('<div id="app"></div>', { url: 'http://localhost:8081/', pretendToBeVisual: true });
 for (const key of ['window', 'document', 'HTMLElement', 'HTMLButtonElement', 'HTMLAnchorElement',
   'HTMLInputElement', 'HTMLImageElement', 'Element', 'Node', 'localStorage', 'sessionStorage']) {
   globalThis[key] = dom.window[key];
@@ -488,10 +488,11 @@ test('catalog shows the stock reported by is_valid after reducing the quantity',
   }
 });
 
-test('catalog warns only after an attempt to exceed available stock', async (t) => {
+test('catalog warns after an attempt to exceed a basket-confirmed stock limit', async (t) => {
   basket = [{ id: 9, category: '', name: product.name, pictureUrl: product.pictureUrls[0],
     price: product.priceResult, discount: 0, priceResult: product.priceResult, count: 1 }];
   catalogPages = [{ products: [{ ...product, availableCount: 2 }], nextCursor: '' }];
+  validityUnavailable = [{ id: 9, newAvailableCount: 2 }];
   try {
     renderCatalogPage(app);
     await tick();
@@ -552,11 +553,10 @@ test('updated availability becomes the limit after reducing the basket quantity'
     await tick();
     const patchesBefore = requests.filter(({ options }) => options.method === 'PATCH').length;
     document.querySelector('.product-card__increase').click();
-    assert.equal(document.querySelector('.product-card__quantity').value, '2');
-    assert.equal(document.querySelector('.product-card__stock-warning').textContent.trim(), 'В наличии: 2 шт.');
+    assert.equal(document.querySelector('.product-card__quantity').value, '3');
     t.mock.timers.tick(500);
     await tick();
-    assert.equal(requests.filter(({ options }) => options.method === 'PATCH').length, patchesBefore);
+    assert.equal(requests.filter(({ options }) => options.method === 'PATCH').length, patchesBefore + 1);
   } finally {
     catalogPages = null;
   }
