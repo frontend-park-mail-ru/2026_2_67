@@ -1,3 +1,4 @@
+import { renderRecommendations, updateRecommendationCart } from '../../components/recommendations/recommendations.js';
 import {
   createProductCard,
   initProductCard,
@@ -29,6 +30,20 @@ interface SavedCatalog {
 }
 
 let savedCatalog: SavedCatalog | undefined;
+
+const defaultCatalogHeading = 'Каталог товаров';
+
+function getCatalogHeading(filters: URLSearchParams): string {
+  const categories = filters.getAll('category').filter(Boolean);
+  const sellers = filters.getAll('seller').filter(Boolean);
+  return categories.length === 1 && sellers.length <= 1 ? categories[0] : defaultCatalogHeading;
+}
+
+function setCatalogTitle(heading: string, query: string): void {
+  const search = query ? `Поиск: ${query}` : '';
+  const title = search && heading !== defaultCatalogHeading ? `${heading} — ${search}` : search || heading;
+  document.title = `VibeMarket — ${title}`;
+}
 
 type ProductsCallback = (products: ProductCard[], cursor: string, minPrice: number | null, maxPrice: number | null) => void;
 
@@ -106,7 +121,7 @@ async function loadProducts(page: HTMLElement, category: string | null, seller: 
  * Renders the catalog and connects each product card.
  * @param {HTMLElement} app Main application container.
  */
-export function renderCatalogPage(app: HTMLElement, sortBy = 'new'): void {
+export function renderCatalogPage(app: HTMLElement, sortBy = 'new', restoreHistory = false): boolean {
   const searchParams = new window.URLSearchParams(window.location.search);
   const savedSort = searchParams.get('sortBy');
   if (savedSort && ['new', 'buy-count', 'asc-price', 'desc-price', 'desc-rating', 'asc-rating'].includes(savedSort)) sortBy = savedSort;
@@ -115,11 +130,13 @@ export function renderCatalogPage(app: HTMLElement, sortBy = 'new'): void {
   let seller = searchParams.get('seller')?.trim() || null;
   const query = searchParams.get('query')?.trim() ?? '';
   const advancedCatalog = Boolean(selectedCategories.length || query || seller);
-  const heading = category || (seller ? `Товары продавца: ${seller}` : 'Каталог товаров');
+  const heading = getCatalogHeading(searchParams);
+  setCatalogTitle(heading, query);
   const showWinterBanner = !advancedCatalog;
   app.innerHTML = catalogTemplate({ productsHtml: '', user: getCurrentUser(), isCatalog: true, advancedCatalog, heading, showWinterBanner });
   void renderCategories(app);
   const page = requireHTMLElement(app, '.catalog-page');
+  const recommendations = page.querySelector<HTMLElement>('[data-recommendations]');
   const sort = page.querySelector<HTMLDetailsElement>('.catalog-page__sort');
   if (sort) {
     const toggle = requireHTMLElement(sort, '.catalog-page__sort-toggle');
@@ -160,7 +177,18 @@ export function renderCatalogPage(app: HTMLElement, sortBy = 'new'): void {
     });
   }
   const grid = requireHTMLElement(page, '.catalog-page__grid');
-  const countLabel = page.querySelector<HTMLElement>('[data-product-count]');
+  const refreshError = requireHTMLElement(page, '[data-catalog-refresh-error]');
+  const countLabel = document.createElement('p');
+  countLabel.setAttribute('role', 'status');
+  refreshError.before(countLabel);
+  const controls = page.querySelector<HTMLElement>('.catalog-page__mobile-row');
+
+  function alignSortWithCards(): void {
+    if (!controls) return;
+    const firstCard = grid.querySelector<HTMLElement>('[data-product-card]');
+    const inset = firstCard ? firstCard.getBoundingClientRect().left - grid.getBoundingClientRect().left : 0;
+    controls.style.setProperty('--catalog-card-inset', Math.max(0, inset) + 'px');
+  }
   const loadMoreWrap = requireHTMLElement(page, '.catalog-page__load-more-wrap');
   const loadMoreButton = requireButton(loadMoreWrap, 'button');
   const searchForm = requireHTMLElement(page, '[data-catalog-search]');
@@ -260,9 +288,9 @@ export function renderCatalogPage(app: HTMLElement, sortBy = 'new'): void {
     const categories = filters.getAll('category');
     category = categories.length === 1 ? categories[0] : null;
     seller = filters.get('seller');
-    const heading = category || (seller ? `Товары продавца: ${seller}` : 'Каталог товаров');
+    const heading = getCatalogHeading(filters);
     requireHTMLElement(page, '.catalog-page__heading h1').textContent = heading;
-    document.title = `VibeMarket — ${query ? `Поиск: ${query}` : heading}`;
+    setCatalogTitle(heading, query);
     void updatePriceRange(filters);
     void requestProducts();
   }) : null;
@@ -340,11 +368,6 @@ export function renderCatalogPage(app: HTMLElement, sortBy = 'new'): void {
   };
   window.addEventListener('scroll', watchPopularScroll, { passive: true });
   popularMore.addEventListener('click', () => { if (!popularLoading) void loadPopular(popularLoaded); });
-  const countWords: Record<string, string> = { one: 'товар', few: 'товара', many: 'товаров', other: 'товаров' };
-  const plurals = new Intl.PluralRules('ru-RU');
-  function updateProductCount(): void {
-    if (countLabel && products) countLabel.textContent = `Показано ${products.length} ${countWords[plurals.select(products.length)]}${sortBy === 'asc-price' || sortBy === 'desc-price' ? ' · по цене отсортированы загруженные товары' : ''}`;
-  }
   const seenCursors = new Set<string>();
   const observer = typeof IntersectionObserver === 'undefined' ? null : new IntersectionObserver((entries) => {
     if (!page.isConnected) { observer?.disconnect(); return; }
@@ -353,8 +376,10 @@ export function renderCatalogPage(app: HTMLElement, sortBy = 'new'): void {
   const header = page.querySelector<HTMLElement>('.site-header');
   const headerObserver = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => {
     if (header) page.style.setProperty('--catalog-header-height', header.getBoundingClientRect().height + 'px');
+    alignSortWithCards();
   });
   if (header) headerObserver?.observe(header);
+  if (controls) headerObserver?.observe(grid);
   const removalObserver = new window.MutationObserver(() => {
     if (!page.isConnected) {
       observer?.disconnect();
@@ -374,12 +399,14 @@ export function renderCatalogPage(app: HTMLElement, sortBy = 'new'): void {
     getCurrentUser()?.userId,
     updateCartControls,
   );
+  if (recommendations) void renderRecommendations(recommendations, '/products/recommendations', 'Рекомендуем вам', cart);
 
   function getStockWarning(productId: number): string {
     return cart.getDisplayItems().find((item) => item.id === productId)?.stockWarning ?? '';
   }
 
   function updateCartControls(changedProductId: number | null): void {
+    updateRecommendationCart(page, cart, changedProductId);
     if (!products) return;
 
     const cards = grid.querySelectorAll('[data-product-card]');
@@ -450,6 +477,7 @@ export function renderCatalogPage(app: HTMLElement, sortBy = 'new'): void {
       empty.append(title);
       if (message.textContent) empty.append(message);
       grid.replaceChildren(empty);
+      alignSortWithCards();
       if (query && searchHasProducts === false && !appliedFilters.size) {
         const home = document.createElement('a');
         home.href = '/';
@@ -470,6 +498,7 @@ export function renderCatalogPage(app: HTMLElement, sortBy = 'new'): void {
     renderProducts(grid, products.map((product) => ({
       ...product, availableCount: cart.getCheckedAvailableCount(product.id) ?? product.availableCount,
     })), cart.getProductQuantity, cart.isIncreaseDisabled, getStockWarning, cart.canUseCart());
+    alignSortWithCards();
 
   }
 
@@ -574,7 +603,6 @@ export function renderCatalogPage(app: HTMLElement, sortBy = 'new'): void {
     nextCursor = cursor;
     loadMoreWrap.hidden = !nextCursor;
     showProducts();
-    updateProductCount();
   }
 
   function appendProducts(loadedProducts: ProductCard[], cursor: string): void {
@@ -586,7 +614,6 @@ export function renderCatalogPage(app: HTMLElement, sortBy = 'new'): void {
     nextCursor = cursor;
     loadMoreWrap.hidden = !nextCursor;
     if (unique.length) showProducts();
-    updateProductCount();
   }
 
   async function requestProducts(append = false): Promise<void> {
@@ -606,6 +633,7 @@ export function renderCatalogPage(app: HTMLElement, sortBy = 'new'): void {
       if (!hadProducts) grid.innerHTML = '<p class="catalog-page__message" role="status">Загрузка товаров…</p>';
     }
     if (!append && hadProducts && countLabel) countLabel.textContent = 'Обновление товаров…';
+    refreshError.hidden = true;
     grid.setAttribute('aria-busy', 'true');
     loadMoreButton.disabled = true;
     loadMoreButton.textContent = 'Загрузка…';
@@ -618,7 +646,7 @@ export function renderCatalogPage(app: HTMLElement, sortBy = 'new'): void {
     }
     if (!loaded && !append) {
       if (hadProducts) {
-        if (countLabel) countLabel.textContent = 'Не удалось обновить товары';
+        refreshError.hidden = false;
       } else {
         grid.innerHTML = '<p class="catalog-page__message" role="alert">Не удалось загрузить товары <button type="button" data-retry-products>Повторить</button></p>';
       }
@@ -627,9 +655,9 @@ export function renderCatalogPage(app: HTMLElement, sortBy = 'new'): void {
     if (loaded && nextCursor && seenCursors.has(nextCursor)) {
       nextCursor = '';
       loadMoreWrap.hidden = true;
-      updateProductCount();
     }
     failed = !loaded;
+    countLabel.textContent = '';
     isLoading = false;
     grid.setAttribute('aria-busy', 'false');
     loadMoreButton.disabled = false;
@@ -658,11 +686,11 @@ export function renderCatalogPage(app: HTMLElement, sortBy = 'new'): void {
   }
 
   const entryId = window.history.state?.catalogEntry;
-  if (savedCatalog && savedCatalog.entryId === entryId && savedCatalog.url === window.location.href) {
-    restoreCatalog(savedCatalog);
-  } else {
-    void requestProducts();
-  }
+  const saved = restoreHistory && savedCatalog && savedCatalog.entryId === entryId && savedCatalog.url === window.location.href
+    ? savedCatalog
+    : undefined;
+  if (saved) restoreCatalog(saved);
+  else void requestProducts();
 
   loadMoreButton.addEventListener('click', () => {
     if (!loadMoreButton.disabled && nextCursor) void requestProducts(true);
@@ -699,15 +727,16 @@ export function renderCatalogPage(app: HTMLElement, sortBy = 'new'): void {
 
     const historyState = { ...window.history.state, catalogEntry: entryId };
     window.history.replaceState(historyState, '');
-    window.history.scrollRestoration = 'manual';
+
   });
 
   const currentUser = getCurrentUser();
   if (currentUser && !currentUser.name) {
     loadCurrentUser().then((user) => {
       if (user?.name && page.isConnected) {
-        renderCatalogPage(app, sortBy);
+        renderCatalogPage(app, sortBy, restoreHistory);
       }
     });
   }
+  return Boolean(saved);
 }

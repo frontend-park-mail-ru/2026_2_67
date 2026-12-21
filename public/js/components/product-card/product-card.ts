@@ -29,6 +29,7 @@ export function createProductCard(product: ProductCard, showAddToCartButton: boo
     quantity,
     availableCountLabel: Number.isInteger(product.availableCount) && Number(product.availableCount) >= 0
       ? `В наличии: ${product.availableCount} шт.` : '',
+    outOfStock: product.availableCount === 0,
     stockLimited,
     stockWarning,
     dots: product.images.map((image, index) => ({ index, isActive: index === 0 })),

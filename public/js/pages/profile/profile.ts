@@ -26,6 +26,29 @@ function formatPhone(value: string): string {
   return ['+7', ...groups.filter(Boolean)].join(' ');
 }
 
+function profileFieldError(input: HTMLInputElement | HTMLTextAreaElement): string {
+  switch (input.name) {
+    case 'name':
+    case 'surname':
+    case 'patronymic':
+      return input.value && !PERSON_NAME_PATTERN.test(input.value.trim())
+        ? 'Только буквы, пробелы, дефисы и апострофы' : '';
+    case 'birthDate':
+      if (input.validity.badInput) return 'Введите корректную дату';
+      if (input.validity.rangeUnderflow) return 'Дата не может быть раньше 01.01.1909';
+      if (input.validity.rangeOverflow) return 'Дата не может быть в будущем';
+      return '';
+    case 'email':
+      return getProfileEmailError(input.value, input.validity.typeMismatch);
+    case 'phoneNumber': {
+      const length = phoneDigits(input.value).length;
+      return length > 0 && length < 10 ? 'Введите 10 цифр после +7' : '';
+    }
+    default:
+      return '';
+  }
+}
+
 function formatDescription(value: string): string {
   const maxLineLength = 50;
   const maxLines = 5;
@@ -136,18 +159,33 @@ export function renderProfilePage(app: HTMLElement): void {
     message.className = 'profile-edit-dialog__message';
     message.setAttribute('role', 'alert');
     editor.querySelector('.profile-edit-dialog__footer')?.before(message);
+    const fieldErrors = new Map<string, { input: HTMLInputElement | HTMLTextAreaElement; error: HTMLSpanElement }>();
+    function showFieldError(input: HTMLInputElement | HTMLTextAreaElement, error: HTMLElement, text: string): void {
+      if (error.textContent !== text) error.textContent = text;
+      if (text) input.setAttribute('aria-invalid', 'true');
+      else input.removeAttribute('aria-invalid');
+    }
+
     editor.querySelectorAll('input, textarea').forEach((input) => {
       if (!(input instanceof HTMLInputElement || input instanceof HTMLTextAreaElement)
         || !(input.name in errorNames || input.name === 'phoneNumber')) return;
+      const key = input.name === 'phoneNumber' ? 'telephone' : input.name;
       const error = document.createElement('span');
       error.className = 'profile-edit-dialog__error';
-      error.setAttribute('data-profile-error', input.name === 'phoneNumber' ? 'telephone' : input.name);
-      error.setAttribute('role', 'alert');
+      error.id = `${input.id}-error`;
+      error.setAttribute('aria-live', 'polite');
+      input.setAttribute('aria-describedby', error.id);
       input.closest('.profile-edit-dialog__field')?.append(error);
-      input.addEventListener('input', () => {
-        error.textContent = '';
-        input.removeAttribute('aria-invalid');
-      });
+      fieldErrors.set(key, { input, error });
+
+      const validateInput = (event: Event): void => {
+        if ('isComposing' in event && event.isComposing) return;
+        if (input.name === 'birthDate') input.dataset.changed = 'true';
+        showFieldError(input, error, profileFieldError(input));
+      };
+
+      input.addEventListener('input', validateInput);
+      if (input.name === 'birthDate') input.addEventListener('change', validateInput);
     });
     apply.addEventListener('click', async () => {
       if (!user?.userId || apply.disabled) return;
@@ -156,7 +194,6 @@ export function renderProfilePage(app: HTMLElement): void {
         return;
       }
       message.textContent = '';
-      editor.querySelectorAll('[data-profile-error]').forEach((element) => { element.textContent = ''; });
       const fields = { ...saved };
       editor.querySelectorAll('input, textarea').forEach((input) => {
         if (!(input instanceof HTMLInputElement || input instanceof HTMLTextAreaElement)
@@ -166,54 +203,15 @@ export function renderProfilePage(app: HTMLElement): void {
           fields[key] = input.value;
         }
       });
-      if (editor === dialog) {
-        const invalidName = fields.name !== '' && !PERSON_NAME_PATTERN.test(fields.name.trim());
-        const invalidSurname = fields.surname !== '' && !PERSON_NAME_PATTERN.test(fields.surname.trim());
-        const invalidPatronymic = fields.patronymic !== '' && !PERSON_NAME_PATTERN.test(fields.patronymic.trim());
-        if (invalidName) {
-          requireElement(editor, '[data-profile-error="name"]').textContent = 'Имя может содержать только буквы, пробелы, дефисы и апострофы';
-          requireInput(editor, 'input[name="name"]').setAttribute('aria-invalid', 'true');
-        }
-        if (invalidSurname) {
-          requireElement(editor, '[data-profile-error="surname"]').textContent = 'Фамилия может содержать только буквы, пробелы, дефисы и апострофы';
-          requireInput(editor, 'input[name="surname"]').setAttribute('aria-invalid', 'true');
-        }
-        if (invalidPatronymic) {
-          requireElement(editor, '[data-profile-error="patronymic"]').textContent = 'Отчество может содержать только буквы, пробелы, дефисы и апострофы';
-          requireInput(editor, 'input[name="patronymic"]').setAttribute('aria-invalid', 'true');
-        }
-        if (invalidName || invalidSurname || invalidPatronymic) return;
-
-        let dateError = '';
-        if (birthDateInput.validity.badInput) {
-          dateError = 'Введите корректную дату рождения';
-        } else if (birthDateInput.validity.rangeUnderflow) {
-          dateError = 'Дата рождения не может быть раньше 01.01.1909';
-        } else if (birthDateInput.validity.rangeOverflow) {
-          dateError = 'Дата рождения не может быть позже сегодняшнего дня';
-        }
-        if (dateError) {
-          requireElement(editor, '[data-profile-error="birthDate"]').textContent = dateError;
-          birthDateInput.setAttribute('aria-invalid', 'true');
-          return;
-        }
+      let hasErrors = false;
+      for (const { input, error } of fieldErrors.values()) {
+        const text = profileFieldError(input);
+        showFieldError(input, error, text);
+        if (text) hasErrors = true;
       }
-      if (editor === emailDialog) {
-        const emailInput = requireInput(editor, 'input[name="email"]');
-        const emailError = getProfileEmailError(fields.email, emailInput.validity.typeMismatch);
-        if (emailError) {
-          requireElement(editor, '[data-profile-error="email"]').textContent = emailError;
-          emailInput.setAttribute('aria-invalid', 'true');
-          return;
-        }
-      }
+      if (hasErrors) return;
       if (editor === phoneDialog) {
         const digits = phoneDigits(phoneInput.value);
-        if (digits.length > 0 && digits.length < 10) {
-          requireElement(editor, '[data-profile-error="telephone"]').textContent = 'Введите 10 цифр после +7';
-          phoneInput.setAttribute('aria-invalid', 'true');
-          return;
-        }
         fields.telephone = digits ? `+7${digits}` : '';
       }
       apply.disabled = true;
@@ -228,11 +226,9 @@ export function renderProfilePage(app: HTMLElement): void {
           (Object.keys(errorNames) as (keyof ProfileFields)[]).forEach((key) => {
             const text = errorText(error.details, errorNames[key]);
             if (!text) return;
-            const target = editor.querySelector(`[data-profile-error="${key}"]`);
-            if (target) {
-              target.textContent = text;
-              const input = editor.querySelector(`input[name="${key === 'telephone' ? 'phoneNumber' : key}"]`);
-              input?.setAttribute('aria-invalid', 'true');
+            const field = fieldErrors.get(key);
+            if (field) {
+              showFieldError(field.input, field.error, text);
               shown = true;
             }
           });
@@ -250,10 +246,6 @@ export function renderProfilePage(app: HTMLElement): void {
       }
     });
   });
-  birthDateInput.addEventListener('input', (event) => {
-    if (event.target instanceof HTMLInputElement) event.target.dataset.changed = 'true';
-  });
-
   requireElement(page, '[data-open-email-editor]').addEventListener('click', () => {
     emailDialog.showModal();
     requireInput(emailDialog, 'input').focus();

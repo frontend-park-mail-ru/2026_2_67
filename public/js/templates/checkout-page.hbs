@@ -35,8 +35,9 @@
             <input id="checkout-promocode" type="text" placeholder="Введите код" autocomplete="off"
               aria-describedby="checkout-promo-hint checkout-promo-status" disabled>
             <button type="submit" class="checkout-page__promo-apply" disabled>Применить</button>
-            <button type="button" class="checkout-page__promo-remove" hidden>Удалить</button>
+            <button type="button" class="checkout-page__promo-remove" aria-label="Удалить промокод" hidden>Удалить</button>
           </div>
+          <button type="button" class="promo-choose-link" data-promo-choose>Выбрать из доступных</button>
           <p id="checkout-promo-hint" class="checkout-page__promo-hint">Сначала выберите пункт выдачи</p>
           <p id="checkout-promo-status" class="checkout-page__promo-status" role="status"></p>
         </form>
@@ -48,8 +49,9 @@
           <span>Итого</span>
           <strong class="checkout-page__total-price"></strong>
         </div>
-        <button class="checkout-page__submit" type="button" disabled>Оформить заказ</button>
+        <button class="checkout-page__submit" type="button" aria-describedby="checkout-submit-pickup-hint" disabled>Оформить заказ</button>
         <p class="checkout-page__order-status" role="status"></p>
+        <p id="checkout-submit-pickup-hint" class="checkout-page__order-status">Сначала выберите пункт выдачи</p>
         <a class="checkout-page__orders-link" href="/orders" data-page="orders" hidden>Посмотреть мои заказы</a>
       </aside>
     </div>

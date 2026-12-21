@@ -21,6 +21,7 @@ let productMax = 1980;
 globalThis.fetch = async (url) => {
   const path = String(url);
   if (path.startsWith('file:')) return new Response(readFileSync(new URL(path), 'utf8'));
+  if (path.startsWith('/api/v1/products/recommendations')) return Response.json({ products: [] });
   requests.push(path);
   if (path.startsWith('/api/v1/sellers')) return Response.json({ sellers: Array.from({ length: 9 }, (_, i) => ({ id: i + 1, name: `Seller ${i + 1}` })) });
   if (path.startsWith('/api/v1/categories')) {
@@ -178,7 +179,7 @@ for (const [sort, expected] of [
       assert.equal(seen.at(-1).get('query'), 'Book');
       assert.equal(seen.at(-1).get('priceMin'), '100');
       assert.equal(seen.at(-1).get('ratingMin'), '3');
-      assert.match(app.querySelector('[data-product-count]').textContent, /загруженные товары/);
+      assert.equal(app.querySelector('[data-product-count]'), null);
       app.querySelector('[data-catalog-filters]').dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true }));
       await tick();
       assert.equal(new URL(window.location.href).searchParams.get('sortBy'), sort);
@@ -223,7 +224,7 @@ test('catalog filters send rubles, retain selections when collapsed, and reset',
   assert.equal(filtered.searchParams.get('priceMax'), '900');
   assert.equal(filtered.searchParams.get('seller'), 'Seller 9');
   assert.equal(app.querySelector('[name="priceMax"]').placeholder, '1980');
-  assert.match(app.querySelector('[data-product-count]').textContent, /Показано 1 товар/);
+  assert.equal(app.querySelector('[data-product-count]'), null);
   assert.match(window.location.search, /priceMin=120/);
   assert.ok(app.querySelector('.catalog-page__sort'));
   form.reset();
@@ -302,7 +303,7 @@ test('search without category keeps filters, sorting, query and unfiltered bound
   assert.ok(paths.some((url) => url.pathname.endsWith('/sellers')));
   assert.equal(form.querySelectorAll('[data-sellers] input').length, 9);
   assert.equal(form.querySelector('[data-sellers] input[value="Seller 9"]').checked, true);
-  assert.deepEqual([...form.querySelectorAll('[data-sellers] label:not([hidden]) input')].map((input) => input.value), ['Seller 9']);
+  assert.deepEqual([...form.querySelectorAll('[data-sellers] label:not([hidden]) input')].map((input) => input.value), ['Seller 9', 'Seller 1', 'Seller 2', 'Seller 3', 'Seller 4', 'Seller 5']);
   assert.ok(paths.some((url) => url.pathname.includes('/categories/') && url.searchParams.get('query') === 'Book'));
   assert.ok(paths.some((url) => url.pathname.endsWith('/products') && url.searchParams.get('limit') === '1'
     && !url.searchParams.has('priceMin') && url.searchParams.get('seller') === 'Seller 9'));
@@ -349,7 +350,7 @@ test('query shows only backend categories and reveals more after six', async () 
   assert.equal(app.querySelector('[data-category-toggle]').textContent, 'Скрыть');
   assert.equal(app.querySelectorAll('[data-filter-categories] label:not([hidden])').length, 8);
   app.querySelector('[data-category-toggle]').click();
-  assert.deepEqual([...app.querySelectorAll('[data-filter-categories] label:not([hidden]) input')].map((input) => input.value), ['Category 3']);
+  assert.deepEqual([...app.querySelectorAll('[data-filter-categories] label:not([hidden]) input')].map((input) => input.value), Array.from({ length: 6 }, (_, index) => `Category ${index + 1}`));
   app.querySelector('[data-category-toggle]').click();
   assert.equal(app.querySelectorAll('[data-filter-categories] label:not([hidden])').length, 8);
 });
@@ -367,21 +368,21 @@ test('applied sellers stay visible while other sellers move under more', async (
   assert.equal(app.querySelectorAll('[data-sellers] label:not([hidden])').length, 9);
   assert.equal(app.querySelector('[data-seller-toggle]').textContent, 'Скрыть');
   app.querySelector('[data-seller-toggle]').click();
-  assert.deepEqual([...form.querySelectorAll('[data-sellers] label:not([hidden]) input')].map((input) => input.value), ['Seller 2', 'Seller 8']);
+  assert.deepEqual([...form.querySelectorAll('[data-sellers] label:not([hidden]) input')].map((input) => input.value), ['Seller 1', 'Seller 2', 'Seller 3', 'Seller 4', 'Seller 5', 'Seller 6', 'Seller 8']);
   assert.equal(app.querySelector('[data-seller-toggle]').textContent, 'Показать ещё');
   assert.deepEqual(new URL(window.location.href).searchParams.getAll('seller'), ['Seller 2', 'Seller 8']);
   app.querySelector('[data-seller-toggle]').click();
   assert.equal(app.querySelectorAll('[data-sellers] label:not([hidden])').length, 9);
   app.querySelector('[data-seller-toggle]').click();
-  assert.equal(app.querySelectorAll('[data-sellers] label:not([hidden])').length, 2);
+  assert.equal(app.querySelectorAll('[data-sellers] label:not([hidden])').length, 7);
 });
 
-test('category and seller entry show one option and put alternatives under more', async () => {
+test('category and seller entry keep the selected option and show six options before expanding', async () => {
   window.history.replaceState({}, '', '/?category=Books');
   requests.length = 0;
   renderCatalogPage(app);
   await tick();
-  assert.equal(app.querySelectorAll('[data-filter-categories] label:not([hidden])').length, 1);
+  assert.equal(app.querySelectorAll('[data-filter-categories] label:not([hidden])').length, 6);
   assert.equal(app.querySelector('[data-filter-categories] input').value, 'Books');
   assert.equal(app.querySelector('[data-category-toggle]').hidden, false);
   assert.equal(app.querySelectorAll('[data-filter-categories] input').length, 9);
@@ -398,13 +399,13 @@ test('category and seller entry show one option and put alternatives under more'
   assert.equal(app.querySelector('h1').textContent, 'Category 2');
   assert.equal(app.querySelector('[data-category-toggle]').textContent, 'Скрыть');
   app.querySelector('[data-category-toggle]').click();
-  assert.equal(app.querySelectorAll('[data-filter-categories] label:not([hidden])').length, 1);
+  assert.equal(app.querySelectorAll('[data-filter-categories] label:not([hidden])').length, 6);
 
   window.history.replaceState({}, '', '/?seller=Seller+9');
   requests.length = 0;
   renderCatalogPage(app);
   await tick();
-  assert.equal(app.querySelectorAll('[data-sellers] label:not([hidden])').length, 1);
+  assert.equal(app.querySelectorAll('[data-sellers] label:not([hidden])').length, 6);
   assert.equal(app.querySelector('[data-sellers] input').value, 'Seller 9');
   assert.equal(app.querySelector('[data-seller-toggle]').hidden, false);
   assert.ok(requests.some((path) => path.startsWith('/api/v1/sellers')));
@@ -412,14 +413,19 @@ test('category and seller entry show one option and put alternatives under more'
   assert.equal(app.querySelectorAll('[data-sellers] label:not([hidden])').length, 9);
   app.querySelector('[data-sellers] input[value="Seller 2"]').click();
   assert.equal(app.querySelector('[data-sellers] input[value="Seller 9"]').checked, true);
+  app.querySelector('[data-catalog-filters]').dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true }));
+  await tick();
+  assert.deepEqual(new URL(window.location.href).searchParams.getAll('seller').sort(), ['Seller 2', 'Seller 9']);
+  assert.equal(app.querySelector('h1').textContent, 'Каталог товаров');
+  assert.match(document.title, /Каталог товаров$/);
   app.querySelector('[data-sellers] input[value="Seller 9"]').click();
   app.querySelector('[data-catalog-filters]').dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true }));
   await tick();
   assert.equal(new URL(window.location.href).searchParams.get('seller'), 'Seller 2');
-  assert.equal(app.querySelector('h1').textContent, 'Товары продавца: Seller 2');
+  assert.equal(app.querySelector('h1').textContent, 'Каталог товаров');
   assert.equal(app.querySelector('[data-seller-toggle]').textContent, 'Скрыть');
   app.querySelector('[data-seller-toggle]').click();
-  assert.equal(app.querySelectorAll('[data-sellers] label:not([hidden])').length, 1);
+  assert.equal(app.querySelectorAll('[data-sellers] label:not([hidden])').length, 6);
 });
 
 test('expanded categories survive apply and option refresh; collapsing keeps selections', async () => {
@@ -436,7 +442,8 @@ test('expanded categories survive apply and option refresh; collapsing keeps sel
   await tick();
   assert.equal(toggle.textContent, 'Скрыть');
   toggle.click();
-  assert.deepEqual([...app.querySelectorAll('[data-filter-categories] label:not([hidden]) input')].map(input => input.value), ['Category 2', 'Category 3']);
+  assert.deepEqual([...app.querySelectorAll('[data-filter-categories] label:not([hidden]) input')].map(input => input.value), Array.from({ length: 6 }, (_, index) => `Category ${index + 1}`));
+  assert.deepEqual([...app.querySelectorAll('[data-filter-categories] input:checked')].map(input => input.value), ['Category 2', 'Category 3']);
 });
 
 for (const [name, listSelector, toggleSelector] of [
@@ -780,7 +787,7 @@ test('one product does not lock price or rating controls', async () => {
 });
 
 for (const initialFilters of ['', '&category=Books&priceMax=100']) {
-  test(`empty search hides filters with initial filters ${initialFilters}`, async () => {
+  test(`empty search keeps controls for active filters ${initialFilters}`, async () => {
     const originalFetch = globalThis.fetch;
     globalThis.fetch = async (url, options) => {
       if (String(url).startsWith('/api/v1/products')) {
@@ -792,10 +799,11 @@ for (const initialFilters of ['', '&category=Books&priceMax=100']) {
       window.history.replaceState({}, '', '/?query=missing' + initialFilters);
       renderCatalogPage(app);
       await tick();
-      assert.equal(app.querySelector('.catalog-page__filters').hidden, true);
-      assert.equal(app.querySelector('.catalog-page__sort').hidden, true);
-      assert.equal(app.querySelector('.catalog-page__layout').classList.contains('catalog-page__layout--category'), false);
-      assert.match(app.querySelector('.catalog-page__grid').textContent, /Проверьте написание или попробуйте другой запрос/);
+      assert.equal(app.querySelector('.catalog-page__filters').hidden, !initialFilters);
+      assert.equal(app.querySelector('.catalog-page__sort').hidden, !initialFilters);
+      assert.equal(app.querySelector('.catalog-page__layout').classList.contains('catalog-page__layout--category'), Boolean(initialFilters));
+      assert.match(app.querySelector('.catalog-page__grid').textContent, initialFilters
+        ? /Сбросить фильтры/ : /Проверьте написание или попробуйте другой запрос/);
     } finally {
       app.replaceChildren();
       globalThis.fetch = originalFetch;

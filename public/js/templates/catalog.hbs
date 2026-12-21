@@ -8,11 +8,9 @@
           <p class="winter-banner__offer">Скидки до 50%!</p>
         </section>
       {{/if}}
+      {{#unless advancedCatalog}}<div data-recommendations></div>{{/unless}}
       <div class="catalog-page__heading">
         <h1>{{heading}}</h1>
-        {{#if advancedCatalog}}
-          <p class="catalog-page__count" data-product-count role="status">Загрузка товаров…</p>
-        {{/if}}
       </div>
       <div class="catalog-page__layout{{#if advancedCatalog}} catalog-page__layout--category{{/if}}">
         {{#if advancedCatalog}}
@@ -56,7 +54,6 @@
         <div class="catalog-page__results">
           {{#if advancedCatalog}}
           <div class="catalog-page__mobile-row">
-            <div class="catalog-page__mobile-tools"><button type="button" data-mobile-filters aria-controls="catalog-filters" aria-expanded="false">Фильтры <span data-filter-count></span></button></div>
             <details class="catalog-page__sort">
               <summary class="catalog-page__sort-toggle" aria-label="Сортировка: Сначала новые">Сначала новые</summary>
               <div class="catalog-page__sort-options" role="group" aria-label="Варианты сортировки">
@@ -68,9 +65,11 @@
                 <button type="button" data-sort-by="asc-rating" aria-pressed="false">Сначала с низким рейтингом</button>
               </div>
             </details>
+            <div class="catalog-page__mobile-tools"><button type="button" data-mobile-filters aria-controls="catalog-filters" aria-expanded="false">Фильтры <span data-filter-count></span></button></div>
           </div>
           <div class="catalog-page__active-filters" data-active-filters aria-label="Активные фильтры"></div>
           {{/if}}
+          <p class="catalog-page__refresh-error" data-catalog-refresh-error role="alert" hidden>Не удалось обновить товары</p>
           <div class="catalog-page__grid">{{{productsHtml}}}</div>
           <div class="catalog-page__load-more-wrap" hidden>
             <button class="catalog-page__load-more" type="button">Показать ещё</button>

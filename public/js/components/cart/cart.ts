@@ -2,7 +2,7 @@ import { cartTemplate } from '../../templates/templates.js';
 import { addBasketProduct, BasketRequestError, getBasket, getBasketValidity, setBasketProductCount } from './cart-api.js';
 import { mapBasket } from './cart-model.js';
 import type { CartItem, CartModel } from './cart-model.js';
-import { confirmAvailableCount, decorateStockItems, isQuantityRejected, isRequestedCountRejected, isStockRejection, markRejectedCount, reconcileStockState, setUnavailableProducts } from './stock-state.js';
+import { confirmAvailableCount, decorateStockItems, isQuantityRejected, isRequestedCountRejected, stockRejection, markRejectedCount, reconcileStockState, setUnavailableProducts } from './stock-state.js';
 import { updateCartMarkup } from './cart-dom.js';
 import { formatMoney } from '../../shared/format-money.js';
 import { rememberedProduct } from '../../data/product-session.js';
@@ -94,7 +94,7 @@ export function initCart(page: Element, userId: string | undefined, onCartChange
   }
 
   function getDisplayItems(): (CartItem & { stockWarning: string; increaseDisabled: boolean })[] {
-    return userId ? decorateStockItems(userId, getItems()).map((item) => ({
+    return userId ? decorateStockItems(userId, getItems(), (id) => updatedAvailableCounts.get(id)).map((item) => ({
       ...item,
       increaseDisabled: isIncreaseDisabled(item.id),
       stockWarning: item.stockWarning || (stockLimitAttempts.has(item.id) ? 'В наличии больше нет' : ''),
@@ -325,16 +325,29 @@ export function initCart(page: Element, userId: string | undefined, onCartChange
       settleMutation(productId, version, true);
     } catch (error) {
       if (!(error instanceof BasketRequestError) || error.status >= 500) needsReload = true;
-      const stockExceeded = error instanceof BasketRequestError
-        && isStockRejection(error.status, error.method, currentCount, target, error.responseBody);
-      if (stockExceeded) markRejectedCount(userId, productId, target);
+      const rejection = error instanceof BasketRequestError
+        ? stockRejection(error.status, error.method, currentCount, target, error.responseBody) : null;
+      if (rejection) {
+        const availableCount = rejection.availableCount ?? (target === 1 ? 0 : undefined);
+        if (availableCount !== undefined) {
+          ++validityRequestVersion;
+          updatedAvailableCounts.set(productId, availableCount);
+          confirmAvailableCount(userId, productId, availableCount);
+        } else {
+          markRejectedCount(userId, productId, target);
+        }
+      }
       if (error instanceof BasketRequestError && error.status === 422) shakeValidityIndicator();
       if ((versions.get(productId) ?? 0) === version) {
         pendingCounts.delete(productId);
         rebuildCart();
-        errorMessage = stockExceeded
-          ? target === 1 ? 'Товара сейчас нет в наличии' : 'Выбранного количества нет в наличии'
-          : 'Не удалось обновить корзину. Попробуйте снова';
+        if (!rejection) {
+          errorMessage = 'Не удалось обновить корзину. Попробуйте снова';
+        } else if (rejection.availableCount === 0 || target === 1) {
+          errorMessage = 'Товара сейчас нет в наличии';
+        } else {
+          errorMessage = 'Выбранного количества нет в наличии';
+        }
       }
       settleMutation(productId, version, false);
       if (needsReload) errorMessage = 'Не удалось загрузить актуальную корзину. Повторите загрузку';

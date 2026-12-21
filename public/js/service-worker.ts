@@ -8,7 +8,7 @@ const cachePrefix = 'vibemarket-static-';
 const cacheName = `${cachePrefix}${OFFLINE_VERSION}`;
 const assets = new Set(OFFLINE_ASSETS);
 const publicCacheName = `${cacheName}-public`;
-const routes = new Set(['/', '/login', '/signup', '/profile', '/cart', '/checkout', '/orders']);
+const routes = new Set(['/', '/login', '/signup', '/profile', '/cart', '/checkout', '/orders', '/promocodes', '/recommendations']);
 
 worker.addEventListener('install', (event: ExtendableEvent) => {
   event.waitUntil(caches.open(cacheName).then((cache) => cache.addAll(OFFLINE_ASSETS))
