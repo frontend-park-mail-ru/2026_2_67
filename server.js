@@ -95,7 +95,9 @@ const server = createServer((request, response) => {
       response.end('Backend unavailable');
     });
 
-    request.on('aborted', () => proxyRequest.destroy());
+    response.once('close', () => {
+      if (!response.writableFinished) proxyRequest.destroy();
+    });
     request.pipe(proxyRequest);
     return;
   }
