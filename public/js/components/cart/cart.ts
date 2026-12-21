@@ -6,7 +6,6 @@ import { confirmAvailableCount, decorateStockItems, isQuantityRejected, isReques
 import { updateCartMarkup } from './cart-dom.js';
 import { formatMoney } from '../../shared/format-money.js';
 import { rememberedProduct } from '../../data/product-session.js';
-import { fetchProduct } from '../../pages/product/load-product.js';
 import { minOrderRemaining } from '../../shared/min-order.js';
 import { settings, watchSettings } from '../../shared/onlineconf.js';
 import { getCurrentUser } from '../../shared/auth.js';
@@ -85,15 +84,11 @@ export function initCart(page: Element, userId: string | undefined, onCartChange
   const validityStockLimits = new Map<number, number>();
   const mutationStockLimits = new Map<number, number>();
   const recoveredStock = new Set<number>();
-  const refreshedCatalogStock = new Map<number, number>();
-  const checkingStock = new Set<number>();
-  const stockCheckErrors = new Set<number>();
   const timers = new Map<number, ReturnType<typeof setTimeout>>();
   const mutationWaiters = new Map<number, Array<{ version: number; resolve: (success: boolean) => void }>>();
   let mutationRunning = false;
   let validityTimer: ReturnType<typeof setInterval> | undefined;
   let validityRequestVersion = 0;
-  let validityPending = false;
   let validityIndicator = false;
 
   function getItems(): CartItem[] {
@@ -104,13 +99,13 @@ export function initCart(page: Element, userId: string | undefined, onCartChange
     return userId ? decorateStockItems(userId, getItems(), getCheckedStock).map((item) => ({
       ...item,
       increaseDisabled: isIncreaseDisabled(item.id),
-      stockWarning: item.stockWarning || (stockCheckErrors.has(item.id) ? 'Не удалось проверить наличие' : stockLimitAttempts.has(item.id) ? 'В наличии больше нет' : ''),
+      stockWarning: item.stockWarning || (stockLimitAttempts.has(item.id) ? 'В наличии больше нет' : ''),
     })) : [];
   }
 
   function isIncreaseDisabled(productId: number): boolean {
-    const available = getCheckedStock(productId);
-    return checkingStock.has(productId) || (available !== undefined && getProductQuantity(productId) >= available)
+    const available = getAvailableCount(productId);
+    return getProductQuantity(productId) >= 99 || (available !== undefined && getProductQuantity(productId) >= available)
       || Boolean(userId && isQuantityRejected(userId, productId, getProductQuantity(productId)));
   }
 
@@ -192,21 +187,15 @@ export function initCart(page: Element, userId: string | undefined, onCartChange
   }
 
   function getDisplayAvailableCount(productId: number, catalogCount?: number): number | undefined {
-    const confirmedLimit = getCheckedStock(productId);
-    if (confirmedLimit !== undefined) return confirmedLimit;
-    const hint = getStockHint(productId, catalogCount);
-    return hint === 0 && getProductQuantity(productId) > 0 ? undefined : hint;
+    return getCheckedStock(productId) ?? (recoveredStock.has(productId) ? undefined : catalogCount);
   }
 
-  function getCatalogCount(productId: number): number | undefined {
+  function getAvailableCount(productId: number): number | undefined {
     const product: unknown = rememberedProduct(productId);
     const count = typeof product === 'object' && product !== null && 'availableCount' in product
       ? (product as { availableCount?: unknown }).availableCount : undefined;
-    return typeof count === 'number' && Number.isSafeInteger(count) && count >= 0 ? count : undefined;
-  }
-
-  function getStockHint(productId: number, catalogCount = getCatalogCount(productId)): number | undefined {
-    return refreshedCatalogStock.get(productId) ?? (recoveredStock.has(productId) ? undefined : catalogCount);
+    const catalogCount = typeof count === 'number' && Number.isInteger(count) && count >= 0 ? count : undefined;
+    return getDisplayAvailableCount(productId, catalogCount);
   }
 
   function itemFromProduct(productId: number, count: number): CartItem {
@@ -256,7 +245,6 @@ export function initCart(page: Element, userId: string | undefined, onCartChange
     } catch (error) {
       if (loadVersion !== cartLoadVersion) return;
       needsReload = true;
-      failPendingMutations();
       errorMessage = error instanceof BasketRequestError && error.status === 401
         ? 'Войдите в аккаунт снова, чтобы загрузить корзину'
         : 'Не удалось загрузить корзину. Повторите загрузку';
@@ -265,32 +253,14 @@ export function initCart(page: Element, userId: string | undefined, onCartChange
     if (!needsReload) void drainMutations();
   }
 
-  function isCartMounted(): boolean {
-    return page.isConnected && page.contains(cartButton);
-  }
-
-  function stopValidityPolling(): void {
-    clearInterval(validityTimer);
-    document.removeEventListener('visibilitychange', checkMountedCart);
-  }
-
-  function checkMountedCart(): void {
-    if (!isCartMounted() || getCurrentUser()?.userId !== userId) {
-      stopValidityPolling();
-      return;
-    }
-    void checkValidity();
-  }
-
   async function checkValidity(): Promise<void> {
-    if (!userId || getCurrentUser()?.userId !== userId || document.hidden || validityPending || !isCartMounted()) return;
-    validityPending = true;
+    if (!userId || getCurrentUser()?.userId !== userId) return;
     const requestVersion = ++validityRequestVersion;
     const checkedCartVersion = cartLoadVersion;
     const canConfirmRestock = !isBusy() && !needsReload;
     try {
        const validity = await getBasketValidity(userId);
-       if (requestVersion !== validityRequestVersion || !isCartMounted() || getCurrentUser()?.userId !== userId) return;
+       if (requestVersion !== validityRequestVersion || !page.isConnected || getCurrentUser()?.userId !== userId) return;
        const checkedLimits = new Map(validity.products.map(({ id, newAvailableCount }) => [id, newAvailableCount]));
        if (canConfirmRestock && !isBusy() && !needsReload && checkedCartVersion === cartLoadVersion) {
          for (const [id, previousLimit] of validityStockLimits) {
@@ -310,10 +280,8 @@ export function initCart(page: Element, userId: string | undefined, onCartChange
          shakeValidityIndicator();
        }
     } catch {
-      if (requestVersion !== validityRequestVersion || !isCartMounted() || getCurrentUser()?.userId !== userId) return;
+      if (requestVersion !== validityRequestVersion) return;
       validityError = true;
-    } finally {
-      validityPending = false;
     }
     if (!validityError) updatePage(null);
   }
@@ -345,24 +313,11 @@ export function initCart(page: Element, userId: string | undefined, onCartChange
     else mutationWaiters.delete(productId);
   }
 
-  function failPendingMutations(): void {
-    for (const timer of timers.values()) clearTimeout(timer);
-    timers.clear();
-    pendingCounts.clear();
-    for (const productId of mutationWaiters.keys()) settleMutation(productId, Infinity, false);
-    rebuildCart();
-  }
-
   async function flushProduct(productId: number, target: number, version: number): Promise<void> {
-    if (!userId || !cart || getCurrentUser()?.userId !== userId) {
-      failPendingMutations();
-      updatePage(null);
-      return;
-    }
+    if (!userId || !cart) return;
     const currentCount = committedItems.get(productId)?.quantity ?? 0;
     ++cartLoadVersion;
     activeRequests += 1;
-    let writeSucceeded = false;
     updatePage(productId);
     try {
       if (currentCount === 0 && target === 0) {
@@ -376,7 +331,6 @@ export function initCart(page: Element, userId: string | undefined, onCartChange
       }
       if (currentCount === 0) await addBasketProduct(userId, productId, target);
       else await setBasketProductCount(userId, productId, target);
-      writeSucceeded = true;
       // The write succeeded even if the following read fails.
       const committed = committedItems.get(productId) ?? itemFromProduct(productId, target);
       if (target) committedItems.set(productId, { ...committed, quantity: target, price: formatMoney(committed.unitPrice * target) });
@@ -396,13 +350,6 @@ export function initCart(page: Element, userId: string | undefined, onCartChange
       rebuildCart();
       settleMutation(productId, version, true);
     } catch (error) {
-      if (writeSucceeded) {
-        serverTotal = [...committedItems.values()].reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
-        settleMutation(productId, version, true);
-        failPendingMutations();
-        errorMessage = 'Не удалось загрузить актуальную корзину. Повторите загрузку';
-        return;
-      }
       if (!(error instanceof BasketRequestError) || error.status >= 500) needsReload = true;
       const rejection = error instanceof BasketRequestError
         ? stockRejection(error.status, error.method, currentCount, target, error.responseBody) : null;
@@ -434,20 +381,14 @@ export function initCart(page: Element, userId: string | undefined, onCartChange
         needsReload = true;
         errorMessage = 'Войдите в аккаунт снова, чтобы изменить корзину';
       }
-      if (needsReload) failPendingMutations();
     } finally {
       activeRequests -= 1;
-      updatePage(needsReload ? null : productId);
+      updatePage(productId);
     }
   }
 
   async function drainMutations(): Promise<void> {
-    if (mutationRunning) return;
-    if (needsReload || !userId || !cart || getCurrentUser()?.userId !== userId) {
-      failPendingMutations();
-      updatePage(null);
-      return;
-    }
+    if (mutationRunning || needsReload || !userId || !cart) return;
     const ready = [...pendingCounts.entries()].find(([productId]) => !timers.has(productId));
     if (!ready) return;
     mutationRunning = true;
@@ -461,78 +402,32 @@ export function initCart(page: Element, userId: string | undefined, onCartChange
     }
   }
 
-  function showStockLimit(productId: number): void {
-    stockCheckErrors.delete(productId);
-    stockLimitAttempts.add(productId);
-    const timer = stockWarningTimers.get(productId);
-    if (timer) clearTimeout(timer);
-    stockWarningTimers.set(productId, setTimeout(() => {
-      stockWarningTimers.delete(productId);
-      stockLimitAttempts.delete(productId);
-      if (page.isConnected) updatePage(productId);
-    }, 4000));
-    updatePage(productId);
-  }
-
-  async function checkStockAndSave(productId: number, newCount: number, currentCount: number): Promise<boolean> {
-    const version = versions.get(productId);
-    checkingStock.add(productId);
-    stockCheckErrors.delete(productId);
-    stockLimitAttempts.delete(productId);
-    updatePage(productId);
-    let count: number | undefined;
-    try {
-      count = (await fetchProduct(productId))?.availableCount;
-    } catch {
-      // An unavailable check must not change the basket.
-    } finally {
-      checkingStock.delete(productId);
-    }
-    if (!page.isConnected || getCurrentUser()?.userId !== userId) return false;
-    if (versions.get(productId) !== version || getProductQuantity(productId) !== currentCount) {
-      updatePage(productId);
-      return false;
-    }
-    if (typeof count !== 'number' || !Number.isSafeInteger(count) || count < 0) {
-      stockCheckErrors.add(productId);
-      updatePage(productId);
-      return false;
-    }
-    refreshedCatalogStock.set(productId, count);
-    if (newCount > count) {
-      showStockLimit(productId);
-      return false;
-    }
-    const saved = saveProductCount(productId, newCount);
-    updatePage(productId);
-    return saved;
-  }
-
   function saveProductCount(productId: number, newCount: number): Promise<boolean> {
-    if (!userId || getCurrentUser()?.userId !== userId || !cart || needsReload || !Number.isInteger(productId) || productId <= 0) {
+    if (!userId || !cart || needsReload || !Number.isInteger(productId) || productId <= 0) {
       return Promise.resolve(false);
     }
 
-    if (!Number.isSafeInteger(newCount) || newCount < 0) {
+    if (!Number.isInteger(newCount) || newCount < 0) {
       return Promise.resolve(false);
     }
+    const availableCount = getAvailableCount(productId);
     const currentCount = getProductQuantity(productId);
-    if (newCount === currentCount) return Promise.resolve(false);
-    if (newCount > currentCount) {
-      if (checkingStock.has(productId) || isRequestedCountRejected(userId, productId, newCount)) return Promise.resolve(false);
-      const confirmedLimit = getCheckedStock(productId);
-      if (confirmedLimit !== undefined && newCount > confirmedLimit) {
-        showStockLimit(productId);
-        return Promise.resolve(false);
-      }
-      const hint = getStockHint(productId);
-      if (confirmedLimit === undefined && hint !== undefined && newCount > hint) {
-        if (currentCount > 0) return checkStockAndSave(productId, newCount, currentCount);
-        showStockLimit(productId);
-        return Promise.resolve(false);
-      }
+    if (availableCount !== undefined && newCount > availableCount && newCount > currentCount) {
+      stockLimitAttempts.add(productId);
+      const timer = stockWarningTimers.get(productId);
+      if (timer) clearTimeout(timer);
+      stockWarningTimers.set(productId, setTimeout(() => {
+        stockWarningTimers.delete(productId);
+        stockLimitAttempts.delete(productId);
+        if (page.isConnected) updatePage(productId);
+      }, 4000));
+      updatePage(productId);
+      return Promise.resolve(false);
     }
-    stockCheckErrors.delete(productId);
+    if (newCount > 99 || newCount === getProductQuantity(productId)) {
+      return Promise.resolve(false);
+    }
+    if (newCount > getProductQuantity(productId) && isRequestedCountRejected(userId, productId, newCount)) return Promise.resolve(false);
     stockLimitAttempts.delete(productId);
     const warningTimer = stockWarningTimers.get(productId);
     if (warningTimer) clearTimeout(warningTimer);
@@ -558,7 +453,7 @@ export function initCart(page: Element, userId: string | undefined, onCartChange
   }
 
   function setProductQuantity(productId: number, count: number): Promise<boolean> {
-    if (!cart || !Number.isSafeInteger(count) || count < 1) return Promise.resolve(false);
+    if (!cart || !Number.isInteger(count) || count < 1 || count > 99) return Promise.resolve(false);
     if (count === getProductQuantity(productId)) return Promise.resolve(true);
     return saveProductCount(productId, count);
   }
@@ -673,9 +568,14 @@ export function initCart(page: Element, userId: string | undefined, onCartChange
   if (userId) {
     renderCart();
     loadCart();
-    checkMountedCart();
-    validityTimer = setInterval(checkMountedCart, VALIDITY_INTERVAL_MS);
-    document.addEventListener('visibilitychange', checkMountedCart);
+    void checkValidity();
+    validityTimer = setInterval(() => {
+      if (!page.isConnected) {
+        if (validityTimer) clearInterval(validityTimer);
+        return;
+      }
+      void checkValidity();
+    }, VALIDITY_INTERVAL_MS);
   }
   page.addEventListener('click', handleProductButtonClick);
   page.addEventListener('change', (event) => {
@@ -687,7 +587,7 @@ export function initCart(page: Element, userId: string | undefined, onCartChange
     void setProductQuantity(productId, count).then(() => {
       if (input.isConnected) input.value = String(getProductQuantity(productId));
     });
-    if (!Number.isSafeInteger(count) || count < 1) input.value = String(getProductQuantity(productId));
+    if (!Number.isInteger(count) || count < 1 || count > 99) input.value = String(getProductQuantity(productId));
   });
   page.addEventListener('click', (event) => {
     if (event.target instanceof Element && event.target.closest('[data-cart-retry]')) void loadCart();
@@ -704,7 +604,7 @@ export function initCart(page: Element, userId: string | undefined, onCartChange
     getDisplayItems,
     isIncreaseDisabled,
     isRequestedCountRejected: (productId, count) => {
-      const available = getCheckedStock(productId);
+      const available = getAvailableCount(productId);
       return (available !== undefined && count > available)
         || Boolean(userId && isRequestedCountRejected(userId, productId, count));
     },
