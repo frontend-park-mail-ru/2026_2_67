@@ -294,7 +294,7 @@ export async function renderProductPage(app: HTMLElement, id: number, navigate: 
         continue;
       }
       const item = cart.getDisplayItems().find((item) => item.id === id);
-      const availableCount = cart.getCheckedAvailableCount(id) ?? mapped.availableCount;
+      const availableCount = cart.getDisplayAvailableCount(id, mapped.availableCount);
       updateCartMarkup(controls, productCartControlsTemplate({
         title: mapped.title,
         quantity: cart.getProductQuantity(id),

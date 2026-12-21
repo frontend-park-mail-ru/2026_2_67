@@ -30,7 +30,7 @@ export function updateRecommendationCart(page: Element, cart: CartController, ch
     const controls = card.querySelector('[data-cart-controls]');
     if (!controls) continue;
     if (getCurrentUser() && !cart.canUseCart()) { controls.replaceChildren(); continue; }
-    const available = cart.getCheckedAvailableCount(product.id) ?? product.availableCount;
+    const available = cart.getDisplayAvailableCount(product.id, product.availableCount);
     updateCartMarkup(controls, productCartControlsTemplate({
       title: product.name,
       quantity: cart.getProductQuantity(product.id),

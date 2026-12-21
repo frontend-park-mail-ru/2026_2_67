@@ -21,6 +21,8 @@ let basketFails = false;
 let patchFails = false;
 let validityUnavailable = [];
 let validityFails = false;
+let pendingValidity = null;
+let patchStock;
 let pendingPost = null;
 let rejectedPost;
 let pendingPatch = null;
@@ -37,6 +39,7 @@ globalThis.fetch = async (url, options = {}) => {
   if (path.endsWith('/auth/login')) return Response.json({ accessToken: token, userId: 42 });
   if (path.endsWith('/profile')) return Response.json({ name: 'Покупатель' });
   if (path.endsWith('/basket/is_valid')) {
+    if (pendingValidity) await pendingValidity;
     if (validityFails) return new Response(null, { status: 503 });
     if (validityUnavailable.length) {
       return new Response(JSON.stringify({ products: validityUnavailable.map((item) => typeof item === 'number' ? { id: item, newAvailableCount: 0 } : item) }), { status: 422 });
@@ -59,6 +62,9 @@ globalThis.fetch = async (url, options = {}) => {
     if (patchFails) return new Response(null, { status: 422 });
     if (pendingPatch) await pendingPatch;
     const count = JSON.parse(options.body).count;
+    if (patchStock !== undefined && count > patchStock) {
+      return Response.json({ availableCount: patchStock }, { status: 422 });
+    }
     if (count === 0) basket = basket.filter((item) => item.id !== 9);
     else basket.find((item) => item.id === 9).count = count;
     return new Response(null, { status: 200 });
@@ -95,6 +101,8 @@ test.beforeEach((t) => {
   basket = [];
   validityUnavailable = [];
   validityFails = false;
+  pendingValidity = null;
+  patchStock = undefined;
   patchFails = false;
   pendingPost = null;
   rejectedPost = undefined;
@@ -398,7 +406,7 @@ test('is_valid refreshes every 5 seconds and stops when the page is removed', as
   await tick();
   assert.equal(validityRequests().length, 3);
   assert.equal(document.querySelector('.site-header__cart-count').textContent, '1');
-  assert.equal(purchaseControl('.product-card__increase').disabled, true);
+  assert.equal(purchaseControl('.product-card__increase').disabled, false);
 
   app.replaceChildren();
   const before = validityRequests().length;
@@ -459,9 +467,9 @@ test('catalog shows the same availability warning as the basket', async (t) => {
   validityUnavailable = [];
   t.mock.timers.tick(5000);
   await tick();
-  // is_valid without a stock entry does not confirm the item is back in stock.
-  assert.equal(warning(), 'Товара в наличии больше нет');
-  assert.equal(document.querySelector('.product-card__increase').disabled, true);
+  // The committed count is still 3, so a valid basket rules out the previous zero stock.
+  assert.equal(warning(), '');
+  assert.equal(document.querySelector('.product-card__increase').disabled, false);
 });
 
 test('catalog shows the stock reported by is_valid after reducing the quantity', async () => {
@@ -585,6 +593,69 @@ test('a concurrent purchase returns a structured stock limit and removes the cat
   assert.equal(card.querySelector('[role="status"]').textContent.trim(), 'Нет в наличии');
   assert.equal(basket.length, 0);
   assert.equal(document.activeElement, card.querySelector('[role="status"]'));
+  t.mock.timers.tick(5000);
+  await tick();
+  assert.equal(card.querySelector('.product-card__add-to-cart'), null);
+});
+
+test('a fresh validity check unlocks a restocked item without trusting stale catalog stock', async (t) => {
+  basket = [{ ...product, pictureUrl: product.pictureUrls[0], price: product.priceResult, count: 3 }];
+  catalogPages = [{ products: [{ ...product, availableCount: 2 }], nextCursor: '' }];
+  validityUnavailable = [{ id: 9, newAvailableCount: 2 }];
+  const plus = () => document.querySelector('.product-card__increase');
+  try {
+    renderCatalogPage(app);
+    await tick();
+    assert.equal(plus().disabled, true);
+    validityUnavailable = [];
+    validityFails = true;
+    t.mock.timers.tick(5000);
+    await tick();
+    assert.equal(plus().disabled, true);
+
+    validityFails = false;
+    t.mock.timers.tick(5000);
+    await tick();
+    assert.equal(plus().disabled, false);
+
+    patchStock = 4;
+    plus().click();
+    t.mock.timers.tick(500);
+    await tick();
+    assert.equal(basket[0].count, 4);
+
+    const previousPatches = requests.filter(({ options }) => options.method === 'PATCH').length;
+    plus().click();
+    plus().click();
+    plus().click();
+    t.mock.timers.tick(500);
+    await tick();
+    assert.equal(requests.filter(({ options }) => options.method === 'PATCH').length, previousPatches + 1);
+    assert.equal(basket[0].count, 4);
+    assert.equal(document.querySelector('.product-card__quantity').value, '4');
+    assert.equal(plus().disabled, true);
+  } finally {
+    catalogPages = null;
+  }
+});
+
+test('a validity reply started before a stock rejection does not replace the new limit', async (t) => {
+  const wait = Promise.withResolvers();
+  pendingValidity = wait.promise;
+  rejectedPost = JSON.stringify({ availableCount: 0 });
+  renderCatalogPage(app);
+  await tick();
+  const card = app.querySelector('[data-product-card]');
+  card.querySelector('.product-card__add-to-cart').click();
+  t.mock.timers.tick(500);
+  await tick();
+  assert.equal(card.querySelector('.product-card__add-to-cart'), null);
+
+  validityUnavailable = [{ id: 9, newAvailableCount: 3 }];
+  wait.resolve();
+  await tick();
+  assert.equal(card.querySelector('.product-card__add-to-cart'), null);
+  assert.equal(basket.length, 0);
 });
 
 test('a generic 422 does not mark the product out of stock', async (t) => {

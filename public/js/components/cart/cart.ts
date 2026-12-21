@@ -28,7 +28,7 @@ function fitCartPanel(panel: HTMLElement): void {
 
 export interface CartController {
   getProductQuantity(productId: number): number;
-  getCheckedAvailableCount(productId: number): number | undefined;
+  getDisplayAvailableCount(productId: number, catalogCount?: number): number | undefined;
   getItems(): CartItem[];
   getDisplayItems(): (CartItem & { stockWarning: string; increaseDisabled: boolean })[];
   isIncreaseDisabled(productId: number): boolean;
@@ -81,7 +81,9 @@ export function initCart(page: Element, userId: string | undefined, onCartChange
   const pendingCounts = new Map<number, number>();
   const stockLimitAttempts = new Set<number>();
   const stockWarningTimers = new Map<number, ReturnType<typeof setTimeout>>();
-  const updatedAvailableCounts = new Map<number, number>();
+  const validityStockLimits = new Map<number, number>();
+  const mutationStockLimits = new Map<number, number>();
+  const recoveredStock = new Set<number>();
   const timers = new Map<number, ReturnType<typeof setTimeout>>();
   const mutationWaiters = new Map<number, Array<{ version: number; resolve: (success: boolean) => void }>>();
   let mutationRunning = false;
@@ -94,7 +96,7 @@ export function initCart(page: Element, userId: string | undefined, onCartChange
   }
 
   function getDisplayItems(): (CartItem & { stockWarning: string; increaseDisabled: boolean })[] {
-    return userId ? decorateStockItems(userId, getItems(), (id) => updatedAvailableCounts.get(id)).map((item) => ({
+    return userId ? decorateStockItems(userId, getItems(), getCheckedStock).map((item) => ({
       ...item,
       increaseDisabled: isIncreaseDisabled(item.id),
       stockWarning: item.stockWarning || (stockLimitAttempts.has(item.id) ? 'В наличии больше нет' : ''),
@@ -176,13 +178,24 @@ export function initCart(page: Element, userId: string | undefined, onCartChange
     onCartChange(productId);
   }
 
+  function getCheckedStock(productId: number): number | undefined {
+    const validityLimit = validityStockLimits.get(productId);
+    const mutationLimit = mutationStockLimits.get(productId);
+    if (validityLimit === undefined) return mutationLimit;
+    if (mutationLimit === undefined) return validityLimit;
+    return Math.min(validityLimit, mutationLimit);
+  }
+
+  function getDisplayAvailableCount(productId: number, catalogCount?: number): number | undefined {
+    return getCheckedStock(productId) ?? (recoveredStock.has(productId) ? undefined : catalogCount);
+  }
+
   function getAvailableCount(productId: number): number | undefined {
-    const updated = updatedAvailableCounts.get(productId);
-    if (updated !== undefined) return updated;
     const product: unknown = rememberedProduct(productId);
     const count = typeof product === 'object' && product !== null && 'availableCount' in product
       ? (product as { availableCount?: unknown }).availableCount : undefined;
-    return typeof count === 'number' && Number.isInteger(count) && count >= 0 ? count : undefined;
+    const catalogCount = typeof count === 'number' && Number.isInteger(count) && count >= 0 ? count : undefined;
+    return getDisplayAvailableCount(productId, catalogCount);
   }
 
   function itemFromProduct(productId: number, count: number): CartItem {
@@ -243,10 +256,23 @@ export function initCart(page: Element, userId: string | undefined, onCartChange
   async function checkValidity(): Promise<void> {
     if (!userId || getCurrentUser()?.userId !== userId) return;
     const requestVersion = ++validityRequestVersion;
+    const checkedCartVersion = cartLoadVersion;
+    const canConfirmRestock = !isBusy() && !needsReload;
     try {
        const validity = await getBasketValidity(userId);
-       if (requestVersion !== validityRequestVersion) return;
-       for (const { id, newAvailableCount } of validity.products) updatedAvailableCounts.set(id, newAvailableCount);
+       if (requestVersion !== validityRequestVersion || !page.isConnected || getCurrentUser()?.userId !== userId) return;
+       const checkedLimits = new Map(validity.products.map(({ id, newAvailableCount }) => [id, newAvailableCount]));
+       if (canConfirmRestock && !isBusy() && !needsReload && checkedCartVersion === cartLoadVersion) {
+         for (const [id, previousLimit] of validityStockLimits) {
+           const quantity = committedItems.get(id)?.quantity ?? 0;
+           // A valid basket proves restock only if its quantity still exceeds the old limit.
+           if (!checkedLimits.has(id) && quantity > previousLimit) {
+             validityStockLimits.delete(id);
+             recoveredStock.add(id);
+           }
+         }
+       }
+       for (const [id, count] of checkedLimits) validityStockLimits.set(id, count);
        setUnavailableProducts(userId, validity.products);
        validityError = false;
         validityIndicator = validity.isInvalid;
@@ -331,7 +357,7 @@ export function initCart(page: Element, userId: string | undefined, onCartChange
         const availableCount = rejection.availableCount ?? (target === 1 ? 0 : undefined);
         if (availableCount !== undefined) {
           ++validityRequestVersion;
-          updatedAvailableCounts.set(productId, availableCount);
+          mutationStockLimits.set(productId, availableCount);
           confirmAvailableCount(userId, productId, availableCount);
         } else {
           markRejectedCount(userId, productId, target);
@@ -435,7 +461,7 @@ export function initCart(page: Element, userId: string | undefined, onCartChange
   function changeProductQuantity(productId: number, change: number): void {
     const currentCount = getProductQuantity(productId);
     if (currentCount > 0) {
-      const availableCount = updatedAvailableCounts.get(productId);
+      const availableCount = getCheckedStock(productId);
       const newCount = change < 0 && availableCount !== undefined && currentCount > availableCount
         ? availableCount : Math.max(0, currentCount + change);
       void saveProductCount(productId, newCount);
@@ -573,7 +599,7 @@ export function initCart(page: Element, userId: string | undefined, onCartChange
 
   return {
     getProductQuantity,
-    getCheckedAvailableCount: (productId) => updatedAvailableCounts.get(productId),
+    getDisplayAvailableCount,
     getItems,
     getDisplayItems,
     isIncreaseDisabled,
