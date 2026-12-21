@@ -75,3 +75,23 @@ test('detached pages are not notified across repeated navigation and hidden tabs
     assert.equal(calls, 0);
   } finally { delete globalThis.document; }
 });
+
+test('a pending settings response cannot overwrite settings after the account changes', async () => {
+  const { login } = await import('../public/js/shared/auth.ts');
+  const pending = [];
+  const token = `x.${Buffer.from(JSON.stringify({ UserID: 73, exp: Math.floor(Date.now() / 1000) + 60 })).toString('base64url')}.x`;
+  globalThis.fetch = async (url) => {
+    if (String(url).endsWith('/auth/login')) return Response.json({ accessToken: token, userId: 73 });
+    if (String(url).endsWith('/profile')) return Response.json({ name: 'Buyer' });
+    return new Promise(resolve => pending.push(resolve));
+  };
+  const old = loadSettings();
+  await login('buyer@example.com', 'password');
+  const recent = loadSettings();
+  assert.equal(pending.length, 2);
+  pending[1](Response.json({ configs: { min_order_amount: 900 }, flags: {} }));
+  await recent;
+  pending[0](Response.json({ configs: { min_order_amount: 1 }, flags: {} }));
+  await old;
+  assert.equal(settings.minOrderAmount, 900);
+});
