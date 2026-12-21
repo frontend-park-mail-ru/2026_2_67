@@ -162,6 +162,14 @@ test('checkout validates, applies, removes and rechecks a manually entered promo
 
   await apply('GOOD');
   rejectOrderPromo = false;
+  const previewsBeforeOffline = previewBodies.length;
+  const ordersBeforeOffline = orderBodies.length;
+  Object.defineProperty(window.navigator, 'onLine', { configurable: true, value: false });
+  order.click();
+  await tick();
+  assert.equal(previewBodies.length, previewsBeforeOffline);
+  assert.equal(orderBodies.length, ordersBeforeOffline);
+  Object.defineProperty(window.navigator, 'onLine', { configurable: true, value: true });
   order.click();
   await tick();
   assert.deepEqual(orderBodies.at(-1), { pickupPointId: 8, promocode: 'GOOD' });
