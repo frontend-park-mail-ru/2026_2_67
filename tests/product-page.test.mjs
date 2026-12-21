@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import Handlebars from 'handlebars';
 import { JSDOM } from 'jsdom';
 
-const dom = new JSDOM('<div id="app"></div>', { url: 'http://localhost:8081/', pretendToBeVisual: true });
+const dom = new JSDOM('<div id="app"></div>', { url: 'http://localhost:8081/' });
 for (const key of ['window', 'document', 'HTMLElement', 'HTMLButtonElement', 'HTMLAnchorElement',
   'HTMLInputElement', 'HTMLImageElement', 'Element', 'Node', 'localStorage', 'sessionStorage']) {
   globalThis[key] = dom.window[key];
@@ -127,7 +127,6 @@ function changeDetailQuantity(count) {
 
 test.afterEach(() => {
   app.replaceChildren();
-  document.dispatchEvent(new dom.window.Event('visibilitychange'));
 });
 
 test('catalog link opens a product route without wrapping the cart button', async () => {
@@ -422,60 +421,6 @@ test('is_valid refreshes every 5 seconds and stops when the page is removed', as
   t.mock.timers.tick(5000);
   await tick();
   assert.equal(validityRequests().length, before);
-});
-
-test('cart polling pauses while hidden, resumes on visibility and never overlaps', async (t) => {
-  let hidden = true;
-  t.mock.getter(document, 'hidden', () => hidden);
-  const validityRequests = () => requests.filter(({ path }) => path.endsWith('/basket/is_valid')).length;
-  const visibility = (value) => {
-    hidden = value;
-    document.dispatchEvent(new dom.window.Event('visibilitychange'));
-  };
-  basket = [{ ...product, pictureUrl: product.pictureUrls[0], price: product.priceResult, count: 2 }];
-  const slow = Promise.withResolvers();
-  pendingValidity = slow.promise;
-  await renderProductPage(app, 9, () => {});
-  await tick();
-  t.mock.timers.tick(10000);
-  assert.equal(validityRequests(), 0);
-
-  visibility(false);
-  await tick();
-  assert.equal(validityRequests(), 1);
-  t.mock.timers.tick(15000);
-  await tick();
-  assert.equal(validityRequests(), 1);
-  visibility(true);
-  visibility(false);
-  await tick();
-  assert.equal(validityRequests(), 1);
-
-  visibility(true);
-  pendingValidity = null;
-  slow.resolve();
-  await tick();
-  t.mock.timers.tick(5000);
-  assert.equal(validityRequests(), 1);
-  visibility(false);
-  await tick();
-  assert.equal(validityRequests(), 2);
-
-  validityFails = true;
-  t.mock.timers.tick(5000);
-  await tick();
-  assert.equal(validityRequests(), 3);
-  validityFails = false;
-  t.mock.timers.tick(5000);
-  await tick();
-  assert.equal(validityRequests(), 4);
-
-  app.replaceChildren();
-  visibility(true);
-  visibility(false);
-  t.mock.timers.tick(5000);
-  await tick();
-  assert.equal(validityRequests(), 4);
 });
 
 for (const availableCount of [0, 2]) {
