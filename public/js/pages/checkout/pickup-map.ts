@@ -88,9 +88,11 @@ export function showPickupMap(
         button = document.createElement('button');
         button.type = 'button';
         button.className = 'checkout-page__pickup-marker-button';
-        button.textContent = String(point.id);
-        button.title = `ПВЗ №${point.id}`;
-        button.setAttribute('aria-label', `Выбрать ПВЗ №${point.id}`);
+        button.innerHTML = `<svg viewBox="0 0 28 36" aria-hidden="true" focusable="false">
+          <path d="M14 1a12 12 0 0 0-12 12c0 8 12 22 12 22s12-14 12-22A12 12 0 0 0 14 1z" />
+          <circle cx="14" cy="13" r="4" />
+        </svg>`;
+        button.setAttribute('aria-label', 'Выбрать пункт выдачи');
         button.setAttribute('aria-pressed', String(point.id === selectedId));
         button.addEventListener('click', async () => {
           if (isSelecting || container.inert || !container.isConnected) return;

@@ -1,3 +1,5 @@
+import { renderPromocodesPage } from './components/promocodes/promocodes.js';
+import { renderRecommendationsPage } from './components/recommendations/recommendations.js';
 import { loadTemplates } from './templates/templates.js';
 import { renderCatalogPage } from './pages/catalog/catalog.js';
 import { renderLoginPage } from './pages/login/login.js';
@@ -8,21 +10,21 @@ import { renderCheckoutPage } from './pages/checkout/checkout-page.js';
 import { renderOrdersPage } from './pages/orders/orders.js';
 import { renderProductPage } from './pages/product/product-page.js';
 import { renderCategories } from './components/categories/categories.js';
+import { initNotifications } from './components/notifications/notifications.js';
 import { initSearch } from './components/search/search.js';
-import { initWinterMode } from './components/winter-mode.js';
+import { initWinterMode, toggleWinterMode } from './components/winter-mode.js';
 import { getCurrentUser, logout, restoreSession } from './shared/auth.js';
 import { loadSettings } from './shared/onlineconf.js';
 import { requiresAuthentication } from './shared/route-guards.js';
-import { productIdFromPath } from './shared/product-url.js';
+import { productRouteFromPath } from './shared/product-url.js';
 
 function requireApp(): HTMLElement {
   const element = document.getElementById('app');
-  if (!element) throw new Error('Контейнер приложения не найден.');
+  if (!element) throw new Error('Контейнер приложения не найден');
   return element;
 }
 
 const app = requireApp();
-const previousScrollRestoration = window.history.scrollRestoration;
 const closeSearch = initSearch(app);
 initWinterMode();
 
@@ -31,10 +33,16 @@ const themeStorageKey = 'vibemarket-theme';
 /** Применяет тему ко всем страницам и обновляет подпись кнопки после отрисовки. */
 function applyTheme(theme: 'light' | 'dark'): void {
   document.documentElement.dataset.theme = theme;
-  const button = app.querySelector('[data-theme-toggle]');
-  if (!(button instanceof HTMLButtonElement)) return;
-  if (!button.querySelector('img')) button.textContent = theme === 'dark' ? '☀' : '☾';
-  button.setAttribute('aria-label', theme === 'dark' ? 'Включить светлую тему' : 'Включить тёмную тему');
+  app.querySelectorAll<HTMLElement>('[data-theme-toggle]').forEach((button) => {
+    button.setAttribute('aria-label', theme === 'dark' ? 'Включить светлую тему' : 'Включить тёмную тему');
+    button.setAttribute('aria-pressed', String(theme === 'dark'));
+    if (button instanceof HTMLInputElement) button.checked = theme === 'dark';
+    const icon = button.querySelector('[data-theme-icon]');
+    const label = button.querySelector('[data-theme-label]');
+    if (icon) icon.textContent = theme === 'dark' ? '☀' : '☾';
+    if (label) label.textContent = theme === 'dark' ? 'Светлая тема' : 'Тёмная тема';
+    if (!icon && !label && button instanceof HTMLButtonElement) button.textContent = theme === 'dark' ? '☀' : '☾';
+  });
 }
 
 try {
@@ -42,8 +50,12 @@ try {
 } catch {
   applyTheme('light');
 }
+new MutationObserver(() => {
+  applyTheme(document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light');
+  initNotifications(app);
+}).observe(app, { childList: true });
 
-const pathsByPage: Record<string, string> = { catalog: '/', login: '/login', signup: '/signup', profile: '/profile', cart: '/cart', checkout: '/checkout', orders: '/orders' };
+const pathsByPage: Record<string, string> = { catalog: '/', login: '/login', signup: '/signup', profile: '/profile', cart: '/cart', checkout: '/checkout', orders: '/orders', recommendations: '/recommendations', promocodes: '/promocodes' };
 const pageTitles: Record<string, string> = {
   '/': 'Каталог товаров',
   '/login': 'Вход',
@@ -52,9 +64,13 @@ const pageTitles: Record<string, string> = {
   '/cart': 'Корзина',
   '/checkout': 'Оформление заказа',
   '/orders': 'Мои заказы',
+  '/recommendations': 'Рекомендуем вам',
+  '/promocodes': 'Ваши промокоды',
 };
-const routes: Record<string, () => void> = {
-  '/': () => renderCatalogPage(app),
+const routes: Record<string, (historyNavigation?: boolean) => boolean | void> = {
+  '/promocodes': () => renderPromocodesPage(app),
+  '/recommendations': () => renderRecommendationsPage(app),
+  '/': (historyNavigation) => renderCatalogPage(app, 'new', historyNavigation),
   '/login': () => renderLoginPage(app, () => navigate('/')),
   '/signup': () => renderSignupPage(app, () => navigate('/')),
   '/profile': () => renderProfilePage(app),
@@ -65,50 +81,68 @@ const routes: Record<string, () => void> = {
 
 /**
  * Renders the page for the current URL and normalizes unknown routes to the catalog.
- * @returns {void}
+ * Returns true when the catalog restores a saved product-card position.
  */
-function renderCurrentRoute(): void {
+function renderCurrentRoute(historyNavigation = false): boolean {
   void loadSettings();
   closeSearch();
   if (requiresAuthentication(window.location.pathname, getCurrentUser())) {
     window.history.replaceState({}, '', '/login');
   }
-  window.history.scrollRestoration = window.location.pathname === '/' ? 'manual' : previousScrollRestoration;
 
-  const productId = productIdFromPath(window.location.pathname);
-  if (productId !== null) {
+  const productRoute = productRouteFromPath(window.location.pathname);
+  if (productRoute) {
     document.title = 'VibeMarket — Товар';
-    void renderProductPage(app, productId, navigate);
+    void renderProductPage(app, productRoute.id, navigate, productRoute.slug);
     void renderCategories(app);
-    return;
+    return false;
   }
 
   const renderPage = routes[window.location.pathname];
   if (renderPage) {
-    let title = pageTitles[window.location.pathname];
-    if (window.location.pathname === '/') {
-      const params = new URLSearchParams(window.location.search);
-      const category = params.get('category')?.trim();
-      const seller = params.getAll('seller').filter(Boolean).join(', ');
-      const query = params.get('query')?.trim();
-      if (category) title = category;
-      if (seller && !category) title = `Продавец: ${seller}`;
-      if (query) title = `Поиск: ${query}`;
-      if (category && query) title = `${category} — поиск: ${query}`;
-      if (seller && query && !category) title = `Продавец: ${seller} — поиск: ${query}`;
+    if (window.location.pathname !== '/') {
+      document.title = `VibeMarket — ${pageTitles[window.location.pathname]}`;
     }
-    document.title = `VibeMarket — ${title}`;
-    renderPage();
+    const restoredCatalog = renderPage(historyNavigation) === true;
     applyTheme(document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light');
-    void renderCategories(app);
-    return;
+    if (window.location.pathname !== '/') void renderCategories(app);
+    return restoredCatalog;
   }
 
   window.history.replaceState({}, '', '/');
   document.title = 'VibeMarket — Каталог товаров';
   routes['/']();
   applyTheme(document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light');
-  void renderCategories(app);
+  return false;
+}
+
+let cancelScrollRestore = () => {};
+
+function restorePageScroll(savedY: number): void {
+  if (savedY <= 0) return;
+
+  // The target may be below content that is still loading.
+  const listeners = new AbortController();
+  function tryRestore() {
+    window.scrollTo(0, savedY);
+    if (Math.abs(window.scrollY - savedY) <= 1) cancelScrollRestore();
+  }
+  const resize = new ResizeObserver(tryRestore);
+  const timeout = window.setTimeout(() => {
+    tryRestore();
+    cancelScrollRestore();
+  }, 4000);
+  cancelScrollRestore = () => {
+    resize.disconnect();
+    window.clearTimeout(timeout);
+    listeners.abort();
+    cancelScrollRestore = () => {};
+  };
+  for (const event of ['pointerdown', 'wheel', 'touchstart', 'keydown']) {
+    window.addEventListener(event, cancelScrollRestore, { signal: listeners.signal, passive: true });
+  }
+  resize.observe(app);
+  tryRestore();
 }
 
 /**
@@ -117,30 +151,31 @@ function renderCurrentRoute(): void {
  * @returns {void}
  */
 function navigate(path: string, fromProductLink = false): void {
+  cancelScrollRestore();
   closeCatalogMenu();
-  if (window.location.pathname + window.location.search !== path) {
+  if (window.location.href !== new URL(path, window.location.href).href) {
+    window.history.replaceState({ ...window.history.state, pageScrollY: window.scrollY }, '');
     window.history.pushState(fromProductLink ? { productFrom: window.location.pathname + window.location.search } : {}, '', path);
   }
+  window.scrollTo(0, 0);
   renderCurrentRoute();
 }
 
 /** Закрывает список категорий и снова разрешает прокрутку страницы. */
 function closeCatalogMenu(): void {
   const menu = app.querySelector('#catalog-menu');
-  const button = app.querySelector('[data-catalog-toggle]');
   if (menu instanceof HTMLElement) menu.hidden = true;
-  if (button) button.setAttribute('aria-expanded', 'false');
+  app.querySelectorAll('[data-catalog-toggle]').forEach((button) => button.setAttribute('aria-expanded', 'false'));
   document.body.style.overflow = '';
 }
 
 /** Открывает или закрывает список категорий при повторном нажатии. */
 function toggleCatalogMenu(): void {
   const menu = app.querySelector('#catalog-menu');
-  const button = app.querySelector('[data-catalog-toggle]');
-  if (!(menu instanceof HTMLElement) || !button) throw new Error('Меню каталога не найдено.');
+  if (!(menu instanceof HTMLElement)) throw new Error('Меню каталога не найдено');
   const shouldOpen = menu.hidden;
   menu.hidden = !shouldOpen;
-  button.setAttribute('aria-expanded', String(shouldOpen));
+  app.querySelectorAll('[data-catalog-toggle]').forEach((button) => button.setAttribute('aria-expanded', String(shouldOpen)));
   document.body.style.overflow = shouldOpen ? 'hidden' : '';
 }
 
@@ -154,11 +189,7 @@ async function startApplication(): Promise<void> {
       const input = event.target.querySelector('input[name="query"]');
       if (!(input instanceof HTMLInputElement)) return;
       const query = input.value.trim();
-      const params = new URLSearchParams(window.location.pathname === '/' ? window.location.search : '');
-      params.delete('cursor');
-      if (query) params.set('query', query);
-      else params.delete('query');
-      navigate(params.size ? `/?${params}` : '/');
+      navigate(query ? `/?${new window.URLSearchParams({ query })}` : '/');
     });
     app.addEventListener('click', (event) => {
       if (event.defaultPrevented) {
@@ -175,6 +206,18 @@ async function startApplication(): Promise<void> {
         } catch {
           // Если браузер запретил хранилище, тема всё равно меняется до обновления страницы.
         }
+        return;
+      }
+
+      if (event.target.closest('[data-winter-toggle]')) {
+        toggleWinterMode();
+        return;
+      }
+
+      if (event.target.closest('[data-catalog-close]')) {
+        closeCatalogMenu();
+        const toggle = app.querySelector<HTMLElement>('[data-catalog-toggle]:not(.site-header__mobile-catalog)');
+        (window.matchMedia('(max-width: 900px)').matches ? app.querySelector<HTMLElement>('.site-header__mobile-catalog') : toggle)?.focus();
         return;
       }
 
@@ -235,20 +278,27 @@ async function startApplication(): Promise<void> {
       const menu = app.querySelector('#catalog-menu');
       if (event.key === 'Escape' && menu instanceof HTMLElement && !menu.hidden) {
         closeCatalogMenu();
-        const button = app.querySelector('[data-catalog-toggle]');
+        const button = app.querySelector(window.matchMedia('(max-width: 900px)').matches ? '.site-header__mobile-catalog' : '.site-header__section');
         if (button instanceof HTMLElement) button.focus();
       }
     });
-    window.addEventListener('popstate', () => {
+    window.history.scrollRestoration = 'manual';
+    window.addEventListener('popstate', (event) => {
+      cancelScrollRestore();
       closeCatalogMenu();
-      renderCurrentRoute();
+      const target = window.location.href;
+      window.scrollTo(0, 0);
+      const restoredCatalog = renderCurrentRoute(true);
+      const savedY = event.state?.pageScrollY;
+      if (!restoredCatalog && target === window.location.href && !window.location.hash && typeof savedY === 'number') {
+        restorePageScroll(savedY);
+      }
     });
     await restoreSession();
     window.setInterval(loadSettings, 15000);
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) void loadSettings(); });
     renderCurrentRoute();
   } catch {
-    app.textContent = 'Не удалось загрузить приложение. Обновите страницу.';
+    app.textContent = 'Не удалось загрузить приложение. Обновите страницу';
   }
 }
 

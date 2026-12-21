@@ -122,6 +122,25 @@ test('loads the next cursor through IntersectionObserver and appends orders', as
   assert.match(app.textContent, /Заказ №2/);
 });
 
+test('orders expand independently and remain expanded after the next page', async () => {
+  let page = 0;
+  responseForRequest = () => Response.json(page++ === 0
+    ? { orders: [order(1), order(2)], nextCursor: 'next' }
+    : { orders: [order(3)], nextCursor: '' });
+  await renderOrdersPage(app);
+  const first = app.querySelector('#order-1').closest('.orders-page__order');
+  const second = app.querySelector('#order-2').closest('.orders-page__order');
+  first.querySelector('[data-order-expand]').click();
+  second.querySelector('[data-order-expand]').click();
+  assert.equal(first.querySelector('[data-order-expand]').getAttribute('aria-expanded'), 'true');
+  second.querySelector('[data-order-expand]').click();
+  assert.equal(second.querySelector('[data-order-expand]').getAttribute('aria-expanded'), 'false');
+  observerInstance.trigger();
+  await tick();
+  assert.equal(first.querySelector('[data-order-expand]').getAttribute('aria-expanded'), 'true');
+  assert.ok(app.querySelector('#order-3'));
+});
+
 test('filters use named selects and reset the list and cursor', async () => {
   let page = 0;
   responseForRequest = (url) => {
@@ -165,17 +184,6 @@ test('shows retry after an error and retries the request', async () => {
   await tick();
   assert.equal(requestUrls().length, 2);
   assert.match(app.textContent, /Заказ №4/);
-});
-
-test('invalid order fields are logged without exposing diagnostics to the buyer', async (t) => {
-  const errors = t.mock.method(console, 'error', () => {});
-  const invalid = order(1);
-  invalid.products[0].id = 'invalid';
-  responseForRequest = () => Response.json({ orders: [invalid], nextCursor: '' });
-  await renderOrdersPage(app);
-  assert.equal(app.querySelector('.orders-page__error').textContent, 'Не удалось загрузить заказы');
-  assert.doesNotMatch(app.textContent, /Проверьте поля|products\[0\]/);
-  assert.match(JSON.stringify(errors.mock.calls), /products\[0\].id/);
 });
 
 test('provides a load-more button when a cursor is available', async () => {

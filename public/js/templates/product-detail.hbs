@@ -4,8 +4,8 @@
       <div class="product-page__main-image">
         <img data-detail-image src="{{firstPhoto}}" alt="{{title}}, фото 1 из {{photoCount}}" />
         {{#if hasMultiplePhotos}}
-          <button type="button" class="product-page__gallery-prev" data-detail-prev aria-label="Предыдущая фотография">←</button>
-          <button type="button" class="product-page__gallery-next" data-detail-next aria-label="Следующая фотография">→</button>
+          <button type="button" class="carousel-arrow product-page__gallery-prev" data-detail-prev aria-label="Предыдущая фотография">‹</button>
+          <button type="button" class="carousel-arrow product-page__gallery-next" data-detail-next aria-label="Следующая фотография">›</button>
         {{/if}}
       </div>
       {{#if hasMultiplePhotos}}
@@ -57,7 +57,7 @@
       </div>
     </fieldset>
     <label class="review-dialog__text" for="review-text">Ваш отзыв</label>
-    <textarea id="review-text" name="review" placeholder="Расскажите, что вам понравилось в товаре, а что можно улучшить."></textarea>
+    <textarea id="review-text" name="review" placeholder="Расскажите, что вам понравилось в товаре, а что можно улучшить"></textarea>
     <p class="profile-edit-dialog__message" data-review-error role="alert"></p>
     <div class="profile-edit-dialog__footer">
       <button class="profile-edit-dialog__cancel" type="submit" formnovalidate>Отмена</button>

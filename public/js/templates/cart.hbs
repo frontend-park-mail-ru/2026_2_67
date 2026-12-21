@@ -4,10 +4,10 @@
     <h2 id="cart-login-title">Войдите, чтобы добавить товар в корзину</h2>
     <button class="profile-edit-dialog__close" type="button" data-close-cart-login aria-label="Закрыть">×</button>
   </div>
-  <p>Войдите в аккаунт или зарегистрируйтесь, чтобы добавлять товары в корзину.</p>
+  <p>Войдите в аккаунт или зарегистрируйтесь, чтобы добавлять товары в корзину</p>
   <div class="profile-edit-dialog__footer">
-    <a class="profile-edit-dialog__cancel" href="/signup" data-page="signup">Зарегистрироваться</a>
     <a class="profile-edit-dialog__apply" href="/login" data-page="login">Войти</a>
+    <a class="profile-edit-dialog__cancel" href="/signup" data-page="signup">Зарегистрироваться</a>
   </div>
 </div>
 {{else}}
@@ -15,14 +15,14 @@
   <h2 class="cart-header__title">Корзина <span class="cart-header__count">{{itemCountText}}</span></h2>
   <button class="cart-header__close" type="button" aria-label="Закрыть корзину">×</button>
 </div>
-{{> cartItems hideError=true}}
+{{> cartItems}}
 <div class="cart-footer">
   <div class="cart-total">
     <span>Итого</span>
     <strong class="cart-total__price">{{totalPrice}}</strong>
   </div>
   <p class="cart-minimum">Минимальная сумма заказа — {{minOrderAmount}}</p>
-  {{#if minOrderRemaining}}<p class="cart-minimum" role="status">Добавьте товаров ещё на {{minOrderRemaining}}</p>{{/if}}
+  {{#if items}}<p class="cart-minimum" role="status"{{#unless minOrderRemaining}} hidden{{/unless}}>{{#if minOrderRemaining}}Добавьте товаров ещё на {{minOrderRemaining}}{{/if}}</p>{{/if}}
   <a class="cart-footer__button" href="/cart" data-page="cart">Перейти в корзину</a>
 </div>
 {{/if}}

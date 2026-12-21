@@ -1,5 +1,5 @@
 const MAX_AVATAR_SIZE = 16 * 1024 * 1024;
-const INVALID_IMAGE_MESSAGE = 'Выберите корректный файл PNG, JPG/JPEG или GIF.';
+const INVALID_IMAGE_MESSAGE = 'Выберите корректный файл PNG, JPG/JPEG или GIF';
 
 const imageSignatures: Record<string, (bytes: Uint8Array) => boolean> = {
   jpg: (bytes) => bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff,
@@ -21,8 +21,8 @@ const allowedTypes: Record<string, string> = {
 export async function getAvatarFileError(file: File): Promise<string> {
   const extension = file.name.split('.').pop()?.toLowerCase() ?? '';
   if (!Object.hasOwn(allowedTypes, extension) || allowedTypes[extension] !== file.type) return INVALID_IMAGE_MESSAGE;
-  if (file.size === 0) return 'Выбранный файл пуст.';
-  if (file.size > MAX_AVATAR_SIZE) return 'Размер изображения не должен превышать 16 МБ.';
+  if (file.size === 0) return 'Выбранный файл пуст';
+  if (file.size > MAX_AVATAR_SIZE) return 'Размер изображения не должен превышать 16 МБ';
 
   try {
     const bytes = new Uint8Array(await file.slice(0, 8).arrayBuffer());

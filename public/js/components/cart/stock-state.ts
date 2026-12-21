@@ -1,7 +1,7 @@
 import type { CartItem } from './cart-model.js';
 import type { BasketValidityProduct } from './cart-api.js';
 
-// The API exposes no stock count. A rejected requested quantity is only a session hint.
+// A rejected requested quantity is a session hint for older servers without an explicit remaining count.
 const rejectedCounts = new Map<string, Map<number, number>>();
 const availableCounts = new Map<string, Map<number, number>>();
 
@@ -18,12 +18,22 @@ export function markRejectedCount(userId: string, productId: number, count: numb
   state(userId).set(productId, count);
 }
 
-export function isStockRejection(status: number, method: string, currentCount: number, newCount: number, responseBody: string | null): boolean {
-  // Current backend sends an empty 422 for invalid counts and exceeded stock.
-  // These client-generated counts are valid, so only the latter remains.
-  if (status !== 422 || responseBody !== '' || !Number.isInteger(currentCount) || !Number.isInteger(newCount)) return false;
-  return (method === 'PATCH' && currentCount > 0 && newCount > currentCount)
-    || (method === 'POST' && currentCount === 0 && newCount >= 1);
+export function stockRejection(
+  status: number, method: string, currentCount: number, requestedCount: number, body: string | null,
+): { availableCount?: number } | null {
+  if (status !== 422 || requestedCount <= currentCount) return null;
+  if (method !== (currentCount === 0 ? 'POST' : 'PATCH')) return null;
+  if (body === '') return {}; // Legacy API returned a bare 422 for valid quantities exceeding stock.
+  if (!body) return null;
+  try {
+    const count: unknown = JSON.parse(body)?.availableCount;
+    if (typeof count === 'number' && Number.isSafeInteger(count) && count >= 0 && count < requestedCount) {
+      return { availableCount: count };
+    }
+  } catch {
+    // Invalid JSON is not evidence that a product sold out.
+  }
+  return null;
 }
 
 export function confirmAvailableCount(userId: string, productId: number, count: number): void {
@@ -59,15 +69,17 @@ export function isRequestedCountRejected(userId: string, productId: number, coun
   return rejected !== undefined && count >= rejected;
 }
 
-export function decorateStockItems(userId: string, items: CartItem[]): (CartItem & { stockWarning: string; increaseDisabled: boolean })[] {
+export function decorateStockItems(
+  userId: string, items: CartItem[], getCheckedStock: (productId: number) => number | undefined,
+): (CartItem & { stockWarning: string; increaseDisabled: boolean })[] {
   return items.map((item) => {
-    const availableCount = getNewAvailableCount(userId, item.id);
+    const availableCount = getCheckedStock(item.id) ?? getNewAvailableCount(userId, item.id);
     const limited = availableCount !== undefined && item.quantity > availableCount;
     return { ...item,
       stockWarning: limited
-        ? availableCount === 0 ? 'Товара в наличии больше нет' : `Текущее допустимое количество: ${availableCount}.`
-        : isQuantityRejected(userId, item.id, item.quantity) ? 'Текущее допустимое количество недоступно.' : '',
-      increaseDisabled: isQuantityRejected(userId, item.id, item.quantity),
+        ? availableCount === 0 ? 'Товара в наличии больше нет' : `Текущее допустимое количество: ${availableCount}`
+        : isQuantityRejected(userId, item.id, item.quantity) ? 'Большее количество сейчас недоступно' : '',
+      increaseDisabled: (availableCount !== undefined && item.quantity >= availableCount) || isQuantityRejected(userId, item.id, item.quantity),
     };
   });
 }

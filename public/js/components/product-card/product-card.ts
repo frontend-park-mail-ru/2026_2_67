@@ -29,6 +29,7 @@ export function createProductCard(product: ProductCard, showAddToCartButton: boo
     quantity,
     availableCountLabel: Number.isInteger(product.availableCount) && Number(product.availableCount) >= 0
       ? `В наличии: ${product.availableCount} шт.` : '',
+    outOfStock: product.availableCount === 0,
     stockLimited,
     stockWarning,
     dots: product.images.map((image, index) => ({ index, isActive: index === 0 })),
@@ -50,7 +51,7 @@ export function initProductCard(card: HTMLElement, product: ProductCard): void {
   const previousButton = card.querySelector('[data-image-prev]');
   const nextButton = card.querySelector('[data-image-next]');
   if (!(image instanceof HTMLImageElement) || !(previousButton instanceof HTMLButtonElement) || !(nextButton instanceof HTMLButtonElement)) {
-    throw new Error('Элементы галереи товара не найдены.');
+    throw new Error('Элементы галереи товара не найдены');
   }
   const galleryImage = image;
   const dots = card.querySelectorAll('[data-image-dot]');

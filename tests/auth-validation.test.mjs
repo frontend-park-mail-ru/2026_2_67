@@ -22,15 +22,17 @@ test('email validation checks structure without a TLD allowlist', () => {
   ]) assert.equal(getEmailError(email), '', `${email} should be accepted`);
 });
 
-test('signup validation enforces printable ASCII password rules and length 8 through 72', () => {
+test('signup password validation matches backend Unicode rules', () => {
   assert.equal(getMissingPasswordRequirements('Vibe2026!'), '');
   assert.equal(getMissingPasswordRequirements('ValidPass1!/#@-'), '');
   assert.equal(getMissingPasswordRequirements(`Aa1!${'x'.repeat(68)}`), '');
   assert.notEqual(getMissingPasswordRequirements(`Aa1!${'x'.repeat(69)}`), '');
-  for (const password of ['D21/w', 'Vibe2026 !', 'Vibe2026!\t', 'Vibe2026!я', 'Vibe2026!😀']) {
+  assert.notEqual(getMissingPasswordRequirements(`Aa1!${'я'.repeat(35)}`), '');
+  assert.equal(getMissingPasswordRequirements('Пароль123!'), '');
+  assert.equal(getMissingPasswordRequirements('Vibe2026!я'), '');
+  for (const password of ['D21/w', 'Vibe2026 !', 'Vibe2026!\t']) {
     assert.notEqual(getMissingPasswordRequirements(password), '', `${JSON.stringify(password)} should be rejected`);
   }
-  assert.match(getMissingPasswordRequirements('Vibe2026!я'), /ASCII/);
   assert.equal(validateSignup({ email: 'user@example.com', password: 'ValidPass1!', passwordRepeat: 'other' }).passwordRepeat !== undefined, true);
   assert.equal(validateSignup({ email: 'test@gmail.com1212', password: 'Vibe2026!', passwordRepeat: 'Vibe2026!' }).email, undefined);
 });

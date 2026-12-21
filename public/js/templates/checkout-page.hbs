@@ -14,9 +14,9 @@
             <button class="checkout-page__pickup-button" type="button">Показать пункты выдачи</button>
           </div>
           <p class="checkout-page__pickup-status" role="status">Пункт выдачи не выбран</p>
-          <p class="checkout-page__pickup-hint">Выберите метку ПВЗ на карте, чтобы продолжить оформление.</p>
+          <p class="checkout-page__pickup-hint" hidden>Выберите пункт выдачи на карте</p>
           <div class="checkout-page__pickup-map" hidden role="region" aria-label="Карта пунктов выдачи"></div>
-          <p class="checkout-page__map-error" role="status" hidden>Не удалось загрузить фон карты. Проверьте подключение к интернету и попробуйте изменить масштаб.</p>
+          <p class="checkout-page__map-error" role="status" hidden>Не удалось загрузить фон карты. Проверьте подключение к интернету и попробуйте изменить масштаб</p>
         </section>
         <section class="checkout-page__card checkout-page__basket" aria-labelledby="checkout-basket-title">
           <h2 id="checkout-basket-title">Товары в корзине</h2>
@@ -29,12 +29,28 @@
           <span class="checkout-page__summary-count"></span>
           <span class="checkout-page__subtotal"></span>
         </div>
+        <form class="checkout-page__promo-form">
+          <label for="checkout-promocode">Промокод</label>
+          <div class="checkout-page__promo-controls">
+            <input id="checkout-promocode" type="text" placeholder="Введите код" autocomplete="off"
+              aria-describedby="checkout-promo-status" disabled>
+            <button type="submit" class="checkout-page__promo-apply" disabled>Применить</button>
+            <button type="button" class="checkout-page__promo-remove" aria-label="Удалить промокод" hidden>Удалить</button>
+          </div>
+          <button type="button" class="promo-choose-link" data-promo-choose>Выбрать из доступных</button>
+          <p id="checkout-promo-status" class="checkout-page__promo-status" role="status"></p>
+        </form>
+        <div class="checkout-page__summary-row checkout-page__promo-row" hidden>
+          <span>Скидка по промокоду</span>
+          <span class="checkout-page__promo-saving"></span>
+        </div>
         <div class="checkout-page__total">
           <span>Итого</span>
           <strong class="checkout-page__total-price"></strong>
         </div>
-        <button class="checkout-page__submit" type="button" disabled>Оформить заказ</button>
+        <button class="checkout-page__submit" type="button" aria-describedby="checkout-submit-pickup-hint" disabled>Оформить заказ</button>
         <p class="checkout-page__order-status" role="status"></p>
+        <p id="checkout-submit-pickup-hint" class="checkout-page__order-status">Сначала выберите пункт выдачи</p>
         <a class="checkout-page__orders-link" href="/orders" data-page="orders" hidden>Посмотреть мои заказы</a>
       </aside>
     </div>

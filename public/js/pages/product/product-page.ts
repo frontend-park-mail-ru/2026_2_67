@@ -1,8 +1,10 @@
+import { renderRecommendations, updateRecommendationCart } from '../../components/recommendations/recommendations.js';
 import { settings, watchSettings } from '../../shared/onlineconf.js';
 import { authorizedFetch, getCurrentUser } from '../../shared/auth.js';
 import { updateCartMarkup } from '../../components/cart/cart-dom.js';
 import { initCart } from '../../components/cart/cart.js';
 import { mapApiProduct } from '../../data/map-api-product.js';
+import { productSlug } from '../../shared/product-url.js';
 import { productCartControlsTemplate, productDetailTemplate, productPageTemplate } from '../../templates/templates.js';
 import { loadProduct } from './load-product.js';
 import { initProductReviews, productReviewsView } from './product-reviews.js';
@@ -44,12 +46,12 @@ function initProductBar(app: HTMLElement, header: HTMLElement, bar: HTMLElement,
 
 }
 
-export async function renderProductPage(app: HTMLElement, id: number, navigate: (path: string) => void): Promise<void> {
+export async function renderProductPage(app: HTMLElement, id: number, navigate: (path: string) => void, slug?: string): Promise<void> {
   const user = getCurrentUser();
   app.innerHTML = productPageTemplate({ user });
   const page = app.querySelector('.product-page');
   const body = app.querySelector('.product-page__body');
-  if (!(page instanceof HTMLElement) || !(body instanceof HTMLElement)) throw new Error('Страница товара не найдена.');
+  if (!(page instanceof HTMLElement) || !(body instanceof HTMLElement)) throw new Error('Страница товара не найдена');
 
   page.querySelector('[data-product-back]')?.addEventListener('click', (event) => {
     event.preventDefault();
@@ -59,15 +61,25 @@ export async function renderProductPage(app: HTMLElement, id: number, navigate: 
 
   let onCartChange = (_productId: number | null): void => {};
   const cart = initCart(page, user?.userId, (productId) => onCartChange(productId));
-  const product = await loadProduct(id);
+  // A link with a slug must be checked against a name returned by the API, not session storage.
+  const product = await loadProduct(id, slug === undefined);
   if (!page.isConnected) return;
-  if (!product) {
+  const hasWrongSlug = product && slug !== undefined && slug !== productSlug(product.name);
+  if (!product || hasWrongSlug) {
     document.title = 'VibeMarket — Товар недоступен';
-    body.innerHTML = '<div class="product-page__empty" role="alert"><h1>Не удалось открыть товар</h1><p>Сведения об этом товаре сейчас недоступны. Попробуйте найти его в каталоге.</p><a href="/" data-page="catalog">Перейти в каталог</a></div>';
+    const message = hasWrongSlug
+      ? 'Название в ссылке не совпадает с названием товара'
+      : 'Сведения об этом товаре сейчас недоступны. Попробуйте найти его в каталоге';
+    body.innerHTML = `<div class="product-page__empty" role="alert"><h1>Не удалось открыть товар</h1><p>${message}</p><a href="/" data-page="catalog">Перейти в каталог</a></div>`;
     body.setAttribute('aria-busy', 'false');
     return;
   }
 
+  const recommendations = page.querySelector<HTMLElement>('[data-recommendations]');
+  if (recommendations) {
+    void renderRecommendations(recommendations, `/products/${id}/similar`, 'Похожие товары', cart);
+    void renderRecommendations(recommendations, `/products/${id}/together`, 'С этим покупают', cart);
+  }
   const mapped = mapApiProduct(product);
   document.title = `VibeMarket — ${mapped.title}`;
   const photos = Array.isArray(mapped.images) ? mapped.images.filter((url) => typeof url === 'string' && url.trim()) : [];
@@ -117,11 +129,13 @@ export async function renderProductPage(app: HTMLElement, id: number, navigate: 
     const path = `/products/${id}/reviews`;
     let editing = false;
     let saving = false;
+    let hasDraft = false;
+    let draftEditing = false;
     let opened = 0;
     watchSettings(dialog, () => {
       if (editing || !dialog.open || saving || !publish || !error) return;
       publish.disabled = !settings.reviewsEnabled;
-      error.textContent = settings.reviewsEnabled ? '' : 'Публикация отзывов временно недоступна.';
+      error.textContent = settings.reviewsEnabled ? '' : 'Публикация отзывов временно недоступна';
     });
     reviewsSection?.addEventListener('click', async (event) => {
       if (!(event.target instanceof Element) || !event.target.closest('[data-write-review], [data-own-review]')) return;
@@ -131,21 +145,24 @@ export async function renderProductPage(app: HTMLElement, id: number, navigate: 
       const current = ++opened;
       editing = Boolean(event.target.closest('[data-own-review]'));
       if (editing && !user) return;
-      form.reset();
-      highlightStars(0);
+      const restoreDraft = hasDraft && draftEditing === editing;
+      if (!restoreDraft) {
+        form.reset();
+        highlightStars(0);
+      }
       title.textContent = editing ? 'Ваш отзыв' : 'Написать отзыв';
       publish.textContent = editing ? 'Сохранить изменения' : 'Опубликовать отзыв';
-      publish.disabled = editing || !settings.reviewsEnabled;
-      text.disabled = editing;
-      rating.querySelectorAll('input').forEach((input) => { input.disabled = editing; });
+      publish.disabled = (editing && !restoreDraft) || !settings.reviewsEnabled;
+      text.disabled = editing && !restoreDraft;
+      rating.querySelectorAll('input').forEach((input) => { input.disabled = editing && !restoreDraft; });
       error.textContent = '';
-      if (editing) {
+      if (editing && !restoreDraft) {
         error.textContent = 'Загрузка отзыва…';
       } else if (!settings.reviewsEnabled) {
-        error.textContent = 'Публикация отзывов временно недоступна.';
+        error.textContent = 'Публикация отзывов временно недоступна';
       }
       dialog.showModal();
-      if (!editing || !user) return;
+      if (restoreDraft || !editing || !user) return;
       try {
         const response = await authorizedFetch(`${path}/${encodeURIComponent(user.userId)}`, { cache: 'no-store' });
         if (!response.ok) throw new Error();
@@ -162,7 +179,7 @@ export async function renderProductPage(app: HTMLElement, id: number, navigate: 
         publish.disabled = false;
         error.textContent = '';
       } catch {
-        if (current === opened && dialog.open) error.textContent = 'Не удалось загрузить ваш отзыв. Откройте его ещё раз.';
+        if (current === opened && dialog.open) error.textContent = 'Не удалось загрузить ваш отзыв. Откройте его ещё раз';
       }
     });
     rating.addEventListener('pointerover', (event) => {
@@ -177,17 +194,19 @@ export async function renderProductPage(app: HTMLElement, id: number, navigate: 
       event.preventDefault();
       if (!publish || !text || !error || publish.disabled) return;
       if (!editing && !settings.reviewsEnabled) {
-        error.textContent = 'Публикация отзывов временно недоступна.';
+        error.textContent = 'Публикация отзывов временно недоступна';
         return;
       }
       const value = getRating();
       if (!value) {
-        error.textContent = 'Выберите оценку от 1 до 5 звёзд.';
+        error.textContent = 'Выберите оценку от 1 до 5 звёзд';
         return;
       }
       error.textContent = '';
       publish.disabled = true;
       saving = true;
+      hasDraft = true;
+      draftEditing = editing;
       publish.textContent = editing ? 'Сохранение…' : 'Публикация…';
       form.setAttribute('aria-busy', 'true');
       text.disabled = true;
@@ -200,28 +219,29 @@ export async function renderProductPage(app: HTMLElement, id: number, navigate: 
         });
         if (!page.isConnected) return;
         if (response.ok) {
+          hasDraft = false;
           dialog.close();
           form.reset();
           highlightStars(0);
           void reloadReviews?.();
         } else if (response.status === 401 || response.status === 403) {
-          error.textContent = 'Не удалось подтвердить вход. Войдите в аккаунт снова.';
+          error.textContent = 'Не удалось подтвердить вход. Войдите в аккаунт снова';
         } else if (response.status === 409) {
-          error.textContent = 'Вы уже оставили отзыв на этот товар.';
+          error.textContent = 'Вы уже оставили отзыв на этот товар';
           void reloadReviews?.();
         } else if (response.status === 422) {
           const details: unknown = await response.json().catch(() => null);
           error.textContent = details && typeof details === 'object'
             && 'errMessage' in details && typeof details.errMessage === 'string'
-            ? details.errMessage : 'Оставить отзыв можно после получения товара. Проверьте оценку.';
+            ? details.errMessage : 'Оставить отзыв можно после получения товара. Проверьте оценку';
           void reloadReviews?.();
         } else if (response.status === 404) {
-          error.textContent = editing ? 'Отзыв не найден.' : 'Товар не найден.';
+          error.textContent = editing ? 'Отзыв не найден' : 'Товар не найден';
         } else {
-          error.textContent = 'Не удалось сохранить отзыв. Попробуйте ещё раз.';
+          error.textContent = 'Не удалось сохранить отзыв. Попробуйте ещё раз';
         }
       } catch {
-        if (page.isConnected) error.textContent = 'Не удалось связаться с сервером. Попробуйте ещё раз.';
+        if (page.isConnected) error.textContent = 'Не удалось связаться с сервером. Попробуйте ещё раз';
       } finally {
         saving = false;
         publish.disabled = !editing && !settings.reviewsEnabled;
@@ -248,6 +268,9 @@ export async function renderProductPage(app: HTMLElement, id: number, navigate: 
     if (!(image instanceof HTMLImageElement) || photos.length === 0) return;
     imageIndex = (index + photos.length) % photos.length;
     image.src = photos[imageIndex];
+    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      image.animate([{ opacity: 0.4 }, { opacity: 1 }], 180);
+    }
     image.alt = `${mapped.title}, фото ${imageIndex + 1} из ${photos.length}`;
     thumbs.forEach((thumb, thumbIndex) => thumb.setAttribute('aria-pressed', String(thumbIndex === imageIndex)));
   }
@@ -260,6 +283,7 @@ export async function renderProductPage(app: HTMLElement, id: number, navigate: 
   const retry = body.querySelector<HTMLButtonElement>('[data-detail-retry]');
 
   function updateCartState(): void {
+    updateRecommendationCart(app, cart);
     const error = cart.getErrorMessage();
     if (message) message.textContent = error;
     if (retry) retry.hidden = !error.startsWith('Не удалось');
@@ -270,12 +294,14 @@ export async function renderProductPage(app: HTMLElement, id: number, navigate: 
         continue;
       }
       const item = cart.getDisplayItems().find((item) => item.id === id);
+      const availableCount = cart.getCheckedAvailableCount(id) ?? mapped.availableCount;
       updateCartMarkup(controls, productCartControlsTemplate({
         title: mapped.title,
         quantity: cart.getProductQuantity(id),
+        outOfStock: availableCount === 0,
         stockLimited: cart.isIncreaseDisabled(id),
         stockWarning: item?.stockWarning,
-        availableCountLabel: mapped.availableCount === undefined ? '' : `В наличии: ${mapped.availableCount} шт.`,
+        availableCountLabel: availableCount === undefined ? '' : `В наличии: ${availableCount} шт.`,
       }));
     }
   }

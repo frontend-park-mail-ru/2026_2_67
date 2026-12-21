@@ -20,13 +20,13 @@ let version = 0;
 
 function screen(): HTMLElement {
   const element = app!.querySelector<HTMLElement>('#onlineconf-screen');
-  if (!element) throw new Error('Не найден экран OnlineConf.');
+  if (!element) throw new Error('Не найден экран OnlineConf');
   return element;
 }
 function value(form: HTMLFormElement, name: string): string {
   return (form.elements.namedItem(name) as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement).value.trim();
 }
-function errorText(error: unknown): string { return error instanceof Error ? error.message : 'Не удалось выполнить запрос.'; }
+function errorText(error: unknown): string { return error instanceof Error ? error.message : 'Не удалось выполнить запрос'; }
 function showError(message: string): void {
   const element = screen().querySelector<HTMLElement>('[data-error]');
   if (element) element.textContent = message;
@@ -104,7 +104,7 @@ async function render(): Promise<void> {
     if (current !== version) return;
     const route = currentRoute();
     selected = entries.find((entry) => entry.id === route.id && (route.kind === 'configs' ? 'valueType' in entry : 'enabled' in entry)) ?? null;
-    if (route.id && !selected) { screen().innerHTML = '<p role="alert">Ключ не найден.</p><a href="/onlineconf/" data-route>К списку</a>'; return; }
+    if (route.id && !selected) { screen().innerHTML = '<p role="alert">Ключ не найден</p><a href="/onlineconf/" data-route>К списку</a>'; return; }
     if (route.id || route.create) {
       const kind = route.kind ?? 'configs';
       const entry = selected ?? {
@@ -218,7 +218,7 @@ app.addEventListener('submit', async (event) => {
     const userId = Number(value(form, 'userId'));
     const output = form.querySelector<HTMLOutputElement>('output');
     if (!output) return;
-    if (!Number.isSafeInteger(userId) || userId <= 0) { output.textContent = 'Укажите положительный ID пользователя.'; return; }
+    if (!Number.isSafeInteger(userId) || userId <= 0) { output.textContent = 'Укажите положительный ID пользователя'; return; }
     try {
       const result = await onlineConfApi.evaluate(selected.id, userId);
       output.textContent = `${result.enabled ? 'Включён' : 'Выключен'} · ${result.reason} · группа ${result.bucket}`;
@@ -273,7 +273,7 @@ async function start(): Promise<void> {
 
 void Promise.all(templateNames.map(async (name) => {
   const response = await fetch(`/onlineconf/templates/${name}.hbs`);
-  if (!response.ok) throw new Error(`Не удалось загрузить шаблон ${name}.`);
+  if (!response.ok) throw new Error(`Не удалось загрузить шаблон ${name}`);
   templates[name] = Handlebars.compile(await response.text());
 })).then(() => { void start(); })
   .catch((error: unknown) => { app!.textContent = errorText(error); });

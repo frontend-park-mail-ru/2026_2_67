@@ -126,7 +126,7 @@ async function refreshAccessToken(): Promise<boolean> {
     });
     if (generation !== sessionGeneration) return false;
     if (!response.ok) {
-      clearSession();
+      if (response.status === 401 || response.status === 403) clearSession();
       return false;
     }
 
@@ -137,10 +137,9 @@ async function refreshAccessToken(): Promise<boolean> {
       clearSession();
       return false;
     }
-    saveSession({ accessToken: token, userId: readField(result, 'userId') });
+    saveSession({ accessToken: token, userId: undefined });
     return true;
   } catch {
-    if (generation === sessionGeneration) clearSession();
     return false;
   } finally {
     if (refreshController === controller) refreshController = null;
@@ -165,6 +164,7 @@ function refreshOnce(): Promise<boolean> {
  */
 export async function authorizedFetch(path: string, options: RequestInit = {}): Promise<Response> {
   if (accessToken && tokenIsExpired(accessToken) && !await refreshOnce()) {
+    if (accessToken) throw new Error('Не удалось обновить сессию. Попробуйте ещё раз');
     return new Response(null, { status: 401 });
   }
 
@@ -175,6 +175,7 @@ export async function authorizedFetch(path: string, options: RequestInit = {}): 
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
     credentials: 'include',
+    cache: 'no-store',
   });
 
   const sentToken = accessToken;
@@ -188,6 +189,7 @@ export async function authorizedFetch(path: string, options: RequestInit = {}): 
   if (await refreshOnce() && accessToken) {
     return send(accessToken);
   }
+  if (accessToken) throw new Error('Не удалось обновить сессию. Попробуйте ещё раз');
   return response;
 }
 
@@ -202,7 +204,7 @@ export async function loadCurrentUser(): Promise<UserProfile | null> {
   }
 
   const requestedUserId = userId;
-  const response = await authorizedFetch(`/buyers/${encodeURIComponent(userId)}/profile`, { cache: 'no-store' });
+  const response = await authorizedFetch(`/buyers/${encodeURIComponent(userId)}/profile`);
   if (requestedUserId !== userId || !accessToken) return null;
 
   if (!response.ok) {
@@ -259,7 +261,7 @@ async function submitCredentials(endpoint: 'login' | 'register', payload: Creden
 
   const token = readField(result, 'accessToken');
   if (!token) {
-    return { ok: false, errors: { form: readField(result, 'errMessage') || 'Сервер не вернул токен авторизации.' } };
+    return { ok: false, errors: { form: readField(result, 'errMessage') || 'Сервер не вернул токен авторизации' } };
   }
 
   saveSession({ accessToken: token, userId: readField(result, 'userId') });

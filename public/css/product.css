@@ -24,6 +24,7 @@
   display: grid;
   place-items: center;
   min-height: 400px;
+  overflow: hidden;
   border-radius: var(--corner-radius);
   background: var(--vm-subtle);
 }
@@ -36,12 +37,8 @@
 }
 .product-page__gallery-prev, .product-page__gallery-next {
   position: absolute;
+  z-index: 1;
   top: 50%;
-  width: 40px;
-  height: 40px;
-  border: 1px solid var(--vm-border);
-  background: var(--vm-surface);
-  color: var(--vm-text);
   transform: translateY(-50%);
 }
 .product-page__gallery-prev { left: 12px; }
@@ -126,7 +123,7 @@
 .product-review__author { flex: 1; min-width: 120px; overflow-wrap: anywhere; }
 .product-review__author h3 { margin: 0 0 4px; font-size: 16px; font-weight: 600; }
 .product-review time { font-size: 14px; }
-.product-review__text { margin: 18px 0 0; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+.product-review__text { margin: 18px 0 0; line-height: 1.6; white-space: pre-line; overflow-wrap: anywhere; }
 .product-reviews__stars { display: inline-flex; flex: none; gap: 2px; line-height: 1; font-size: 22px; }
 .product-reviews__star { position: relative; color: var(--vm-border); }
 .product-reviews__star > span { position: absolute; top: 0; left: 0; overflow: hidden; color: #b87500; }
@@ -135,6 +132,7 @@
 .product-reviews__average { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 20px; }
 .product-reviews__average strong { font-size: 40px; line-height: 1.1; }
 .product-reviews__basis { margin: 12px 0 24px; font-size: 14px; }
+.product-reviews__policy { margin: 0 0 24px; color: var(--vm-muted); font-size: 14px; line-height: 1.5; }
 .product-reviews__distribution { display: grid; gap: 12px; padding: 0; margin: 0 0 24px; list-style: none; }
 .product-reviews__distribution li { display: grid; grid-template-columns: 32px minmax(0, 1fr) max-content; align-items: center; gap: 10px; font-size: 14px; }
 .product-reviews__distribution li > span:first-child { white-space: nowrap; }
@@ -274,8 +272,15 @@
   .product-bar__cart .product-card__in-cart { display: none; }
   .product-bar__item { gap: 4px; }
   .product-bar__item img { width: 28px; height: 28px; }
-  .product-bar__seller { max-width: 16vw; }
+  .product-bar__seller { max-width: 100%; }
+  .product-bar__description > * { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  .product-review__header { align-items: flex-start; gap: 8px; }
+  .product-review time { white-space: nowrap; }
   .product-bar__description small { white-space: normal; }
+}
+@media (max-width: 360px) {
+  /* На узком экране продавец забирает место у названия товара. */
+  .product-bar__seller { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .product-bar { transition: none; }

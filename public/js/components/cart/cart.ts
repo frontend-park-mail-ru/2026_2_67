@@ -2,19 +2,33 @@ import { cartTemplate } from '../../templates/templates.js';
 import { addBasketProduct, BasketRequestError, getBasket, getBasketValidity, setBasketProductCount } from './cart-api.js';
 import { mapBasket } from './cart-model.js';
 import type { CartItem, CartModel } from './cart-model.js';
-import { confirmAvailableCount, decorateStockItems, isQuantityRejected, isRequestedCountRejected, isStockRejection, markRejectedCount, reconcileStockState, setUnavailableProducts } from './stock-state.js';
+import { confirmAvailableCount, decorateStockItems, isQuantityRejected, isRequestedCountRejected, stockRejection, markRejectedCount, reconcileStockState, setUnavailableProducts } from './stock-state.js';
 import { updateCartMarkup } from './cart-dom.js';
 import { formatMoney } from '../../shared/format-money.js';
 import { rememberedProduct } from '../../data/product-session.js';
 import { minOrderRemaining } from '../../shared/min-order.js';
 import { settings, watchSettings } from '../../shared/onlineconf.js';
+import { getCurrentUser } from '../../shared/auth.js';
 
 const itemCountRules = new Intl.PluralRules('ru-RU');
 const itemCountWords: Record<string, string> = { one: 'товар', few: 'товара', many: 'товаров', other: 'товара' };
 const VALIDITY_INTERVAL_MS = 5000;
+let cartPanelFitBound = false;
+
+function fitCartPanel(panel: HTMLElement): void {
+  // Ограничиваем панель фактическим положением под шапкой, а не фиксированным отступом.
+  if (panel.hidden) return;
+  if (typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 900px)').matches) {
+    panel.style.removeProperty('height');
+    return;
+  }
+  const available = window.innerHeight - panel.getBoundingClientRect().top - 16;
+  panel.style.height = `${Math.min(680, Math.max(0, available))}px`;
+}
 
 export interface CartController {
   getProductQuantity(productId: number): number;
+  getCheckedAvailableCount(productId: number): number | undefined;
   getItems(): CartItem[];
   getDisplayItems(): (CartItem & { stockWarning: string; increaseDisabled: boolean })[];
   isIncreaseDisabled(productId: number): boolean;
@@ -38,7 +52,7 @@ export interface CartController {
 function requireCartElement(page: Element, selector: string): HTMLElement {
   const element = page.querySelector(selector);
   if (!(element instanceof HTMLElement)) {
-    throw new Error('Не найдены элементы корзины.');
+    throw new Error('Не найдены элементы корзины');
   }
   return element;
 }
@@ -48,9 +62,19 @@ export function initCart(page: Element, userId: string | undefined, onCartChange
   const cartButton = requireCartElement(page, '.site-header__icon--cart');
   const cartCount = requireCartElement(cartButton, '.site-header__cart-count');
   const cartPanel = requireCartElement(page, '#cart-panel');
+  if (!cartPanelFitBound) {
+    cartPanelFitBound = true;
+    window.addEventListener('resize', () => {
+      const panel = document.querySelector<HTMLElement>('#cart-panel');
+      if (panel && !panel.hidden) fitCartPanel(panel);
+    });
+  }
   let cart: CartModel | null = null;
+  let serverTotal = 0;
+  let needsReload = false;
   let activeRequests = 0;
   let errorMessage = '';
+  let validityError = false;
   let cartLoadVersion = 0;
   const versions = new Map<number, number>();
   const committedItems = new Map<number, CartItem>();
@@ -64,22 +88,22 @@ export function initCart(page: Element, userId: string | undefined, onCartChange
   let validityTimer: ReturnType<typeof setInterval> | undefined;
   let validityRequestVersion = 0;
   let validityIndicator = false;
-  let validityPending = false;
 
   function getItems(): CartItem[] {
     return cart?.items ?? [];
   }
 
   function getDisplayItems(): (CartItem & { stockWarning: string; increaseDisabled: boolean })[] {
-    return userId ? decorateStockItems(userId, getItems()).map((item) => ({
+    return userId ? decorateStockItems(userId, getItems(), (id) => updatedAvailableCounts.get(id)).map((item) => ({
       ...item,
+      increaseDisabled: isIncreaseDisabled(item.id),
       stockWarning: item.stockWarning || (stockLimitAttempts.has(item.id) ? 'В наличии больше нет' : ''),
     })) : [];
   }
 
   function isIncreaseDisabled(productId: number): boolean {
     const available = getAvailableCount(productId);
-    return getProductQuantity(productId) >= 99 || (available === 0 && getProductQuantity(productId) === 0)
+    return getProductQuantity(productId) >= 99 || (available !== undefined && getProductQuantity(productId) >= available)
       || Boolean(userId && isQuantityRejected(userId, productId, getProductQuantity(productId)));
   }
 
@@ -92,7 +116,7 @@ export function initCart(page: Element, userId: string | undefined, onCartChange
   }
 
   function canCheckout(): boolean {
-    return settings.checkoutEnabled && hasItems() && getMinOrderRemaining() === 0 && !isBusy() && !validityIndicator;
+    return settings.checkoutEnabled && hasItems() && getMinOrderRemaining() === 0 && !isBusy() && !needsReload && !errorMessage;
   }
 
   function getMinOrderRemaining(): number {
@@ -125,7 +149,7 @@ export function initCart(page: Element, userId: string | undefined, onCartChange
     if (errorMessage && !cart) {
       return '—';
     }
-    return formatMoney(cart?.priceSum ?? 0);
+    return needsReload ? '—' : formatMoney(cart?.priceSum ?? 0);
   }
 
   function renderCart(): void {
@@ -153,7 +177,12 @@ export function initCart(page: Element, userId: string | undefined, onCartChange
   }
 
   function getAvailableCount(productId: number): number | undefined {
-    return updatedAvailableCounts.get(productId);
+    const updated = updatedAvailableCounts.get(productId);
+    if (updated !== undefined) return updated;
+    const product: unknown = rememberedProduct(productId);
+    const count = typeof product === 'object' && product !== null && 'availableCount' in product
+      ? (product as { availableCount?: unknown }).availableCount : undefined;
+    return typeof count === 'number' && Number.isInteger(count) && count >= 0 ? count : undefined;
   }
 
   function itemFromProduct(productId: number, count: number): CartItem {
@@ -181,11 +210,11 @@ export function initCart(page: Element, userId: string | undefined, onCartChange
       if (desired <= 0 || committedItems.has(productId)) continue;
       items.push(itemFromProduct(productId, desired));
     }
-    cart = { items, priceSum: items.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0) };
+    cart = { items, priceSum: pendingCounts.size ? items.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0) : serverTotal };
   }
 
   async function loadCart(): Promise<void> {
-    if (!userId) {
+    if (!userId || activeRequests > 0) {
       return;
     }
     const loadVersion = ++cartLoadVersion;
@@ -195,38 +224,40 @@ export function initCart(page: Element, userId: string | undefined, onCartChange
       committedItems.clear();
       loadedCart.items.forEach((item) => committedItems.set(item.id, { ...item }));
       cart = loadedCart;
+      serverTotal = loadedCart.priceSum;
+      needsReload = false;
       rebuildCart();
       reconcileStockState(userId, cart.items);
       errorMessage = '';
-    } catch {
+    } catch (error) {
       if (loadVersion !== cartLoadVersion) return;
-      cart = null;
-      failPendingMutations();
-      errorMessage = 'Не удалось загрузить корзину. Обновите страницу и попробуйте снова.';
+      needsReload = true;
+      errorMessage = error instanceof BasketRequestError && error.status === 401
+        ? 'Войдите в аккаунт снова, чтобы загрузить корзину'
+        : 'Не удалось загрузить корзину. Повторите загрузку';
     }
     updatePage(null);
+    if (!needsReload) void drainMutations();
   }
 
   async function checkValidity(): Promise<void> {
-    if (!userId || document.hidden || validityPending || !page.isConnected) return;
-    validityPending = true;
+    if (!userId || getCurrentUser()?.userId !== userId) return;
     const requestVersion = ++validityRequestVersion;
     try {
        const validity = await getBasketValidity(userId);
-       if (requestVersion !== validityRequestVersion || !page.isConnected) return;
-       updatedAvailableCounts.clear();
+       if (requestVersion !== validityRequestVersion) return;
        for (const { id, newAvailableCount } of validity.products) updatedAvailableCounts.set(id, newAvailableCount);
        setUnavailableProducts(userId, validity.products);
+       validityError = false;
         validityIndicator = validity.isInvalid;
        if (validity.isInvalid) {
          shakeValidityIndicator();
        }
     } catch {
       if (requestVersion !== validityRequestVersion) return;
-    } finally {
-      validityPending = false;
+      validityError = true;
     }
-    if (page.isConnected) updatePage(null);
+    if (!validityError) updatePage(null);
   }
 
   function shakeValidityIndicator(): void {
@@ -257,12 +288,9 @@ export function initCart(page: Element, userId: string | undefined, onCartChange
   }
 
   async function flushProduct(productId: number, target: number, version: number): Promise<void> {
-    if (!userId || !cart) {
-      pendingCounts.delete(productId);
-      settleMutation(productId, version, false);
-      return;
-    }
+    if (!userId || !cart) return;
     const currentCount = committedItems.get(productId)?.quantity ?? 0;
+    ++cartLoadVersion;
     activeRequests += 1;
     updatePage(productId);
     try {
@@ -277,7 +305,15 @@ export function initCart(page: Element, userId: string | undefined, onCartChange
       }
       if (currentCount === 0) await addBasketProduct(userId, productId, target);
       else await setBasketProductCount(userId, productId, target);
-      const serverItems = mapBasket(await getBasket(userId)).items;
+      // The write succeeded even if the following read fails.
+      const committed = committedItems.get(productId) ?? itemFromProduct(productId, target);
+      if (target) committedItems.set(productId, { ...committed, quantity: target, price: formatMoney(committed.unitPrice * target) });
+      else committedItems.delete(productId);
+      needsReload = true;
+      const loaded = mapBasket(await getBasket(userId));
+      needsReload = false;
+      serverTotal = loaded.priceSum;
+      const serverItems = loaded.items;
       committedItems.clear();
       serverItems.forEach((item) => committedItems.set(item.id, { ...item }));
       if ((versions.get(productId) ?? 0) === version) {
@@ -288,37 +324,45 @@ export function initCart(page: Element, userId: string | undefined, onCartChange
       rebuildCart();
       settleMutation(productId, version, true);
     } catch (error) {
-      const stockExceeded = error instanceof BasketRequestError
-        && isStockRejection(error.status, error.method, currentCount, target, error.responseBody);
-      if (stockExceeded) markRejectedCount(userId, productId, target);
+      if (!(error instanceof BasketRequestError) || error.status >= 500) needsReload = true;
+      const rejection = error instanceof BasketRequestError
+        ? stockRejection(error.status, error.method, currentCount, target, error.responseBody) : null;
+      if (rejection) {
+        const availableCount = rejection.availableCount ?? (target === 1 ? 0 : undefined);
+        if (availableCount !== undefined) {
+          ++validityRequestVersion;
+          updatedAvailableCounts.set(productId, availableCount);
+          confirmAvailableCount(userId, productId, availableCount);
+        } else {
+          markRejectedCount(userId, productId, target);
+        }
+      }
       if (error instanceof BasketRequestError && error.status === 422) shakeValidityIndicator();
       if ((versions.get(productId) ?? 0) === version) {
         pendingCounts.delete(productId);
         rebuildCart();
-        errorMessage = stockExceeded
-          ? target === 1 ? 'Товара сейчас нет в наличии.' : 'Выбранного количества нет в наличии.'
-          : 'Не удалось обновить корзину. Попробуйте снова.';
+        if (!rejection) {
+          errorMessage = 'Не удалось обновить корзину. Попробуйте снова';
+        } else if (rejection.availableCount === 0 || target === 1) {
+          errorMessage = 'Товара сейчас нет в наличии';
+        } else {
+          errorMessage = 'Выбранного количества нет в наличии';
+        }
       }
       settleMutation(productId, version, false);
+      if (needsReload) errorMessage = 'Не удалось загрузить актуальную корзину. Повторите загрузку';
+      if (error instanceof BasketRequestError && error.status === 401) {
+        needsReload = true;
+        errorMessage = 'Войдите в аккаунт снова, чтобы изменить корзину';
+      }
     } finally {
       activeRequests -= 1;
       updatePage(productId);
     }
   }
 
-  function failPendingMutations(): void {
-    for (const timer of timers.values()) clearTimeout(timer);
-    timers.clear();
-    for (const productId of mutationWaiters.keys()) settleMutation(productId, Infinity, false);
-    pendingCounts.clear();
-  }
-
   async function drainMutations(): Promise<void> {
-    if (mutationRunning) return;
-    if (!userId || !cart) {
-      failPendingMutations();
-      return;
-    }
+    if (mutationRunning || needsReload || !userId || !cart) return;
     const ready = [...pendingCounts.entries()].find(([productId]) => !timers.has(productId));
     if (!ready) return;
     mutationRunning = true;
@@ -328,12 +372,12 @@ export function initCart(page: Element, userId: string | undefined, onCartChange
       await flushProduct(productId, target, version);
     } finally {
       mutationRunning = false;
-      if ([...pendingCounts.keys()].some((id) => !timers.has(id))) void drainMutations();
+      if (!needsReload && [...pendingCounts.keys()].some((id) => !timers.has(id))) void drainMutations();
     }
   }
 
   function saveProductCount(productId: number, newCount: number): Promise<boolean> {
-    if (!userId || !cart || !Number.isInteger(productId) || productId <= 0) {
+    if (!userId || !cart || needsReload || !Number.isInteger(productId) || productId <= 0) {
       return Promise.resolve(false);
     }
 
@@ -475,6 +519,7 @@ export function initCart(page: Element, userId: string | undefined, onCartChange
     }
     cartPanel.hidden = !cartPanel.hidden;
     cartButton.setAttribute('aria-expanded', String(!cartPanel.hidden));
+    if (!cartPanel.hidden) fitCartPanel(cartPanel);
   }
 
   function handleCloseButtonClick(event: Event): void {
@@ -498,18 +543,9 @@ export function initCart(page: Element, userId: string | undefined, onCartChange
     renderCart();
     loadCart();
     void checkValidity();
-    const onVisibility = () => {
-      if (!page.isConnected) {
-        document.removeEventListener('visibilitychange', onVisibility);
-        return;
-      }
-      if (!document.hidden) void checkValidity();
-    };
-    document.addEventListener('visibilitychange', onVisibility);
     validityTimer = setInterval(() => {
       if (!page.isConnected) {
         if (validityTimer) clearInterval(validityTimer);
-        document.removeEventListener('visibilitychange', onVisibility);
         return;
       }
       void checkValidity();
@@ -527,6 +563,9 @@ export function initCart(page: Element, userId: string | undefined, onCartChange
     });
     if (!Number.isInteger(count) || count < 1 || count > 99) input.value = String(getProductQuantity(productId));
   });
+  page.addEventListener('click', (event) => {
+    if (event.target instanceof Element && event.target.closest('[data-cart-retry]')) void loadCart();
+  });
   cartPanel.addEventListener('click', handleCartItemClick);
   cartPanel.addEventListener('click', handleCloseButtonClick);
   cartButton.addEventListener('click', handleCartButtonClick);
@@ -534,6 +573,7 @@ export function initCart(page: Element, userId: string | undefined, onCartChange
 
   return {
     getProductQuantity,
+    getCheckedAvailableCount: (productId) => updatedAvailableCounts.get(productId),
     getItems,
     getDisplayItems,
     isIncreaseDisabled,
