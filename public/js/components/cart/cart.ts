@@ -93,6 +93,7 @@ export function initCart(page: Element, userId: string | undefined, onCartChange
   let mutationRunning = false;
   let validityTimer: ReturnType<typeof setInterval> | undefined;
   let validityRequestVersion = 0;
+  let validityPending = false;
   let validityIndicator = false;
 
   function getItems(): CartItem[] {
@@ -263,14 +264,32 @@ export function initCart(page: Element, userId: string | undefined, onCartChange
     if (!needsReload) void drainMutations();
   }
 
+  function isCartMounted(): boolean {
+    return page.isConnected && page.contains(cartButton);
+  }
+
+  function stopValidityPolling(): void {
+    clearInterval(validityTimer);
+    document.removeEventListener('visibilitychange', checkMountedCart);
+  }
+
+  function checkMountedCart(): void {
+    if (!isCartMounted() || getCurrentUser()?.userId !== userId) {
+      stopValidityPolling();
+      return;
+    }
+    void checkValidity();
+  }
+
   async function checkValidity(): Promise<void> {
-    if (!userId || getCurrentUser()?.userId !== userId) return;
+    if (!userId || getCurrentUser()?.userId !== userId || document.hidden || validityPending || !isCartMounted()) return;
+    validityPending = true;
     const requestVersion = ++validityRequestVersion;
     const checkedCartVersion = cartLoadVersion;
     const canConfirmRestock = !isBusy() && !needsReload;
     try {
        const validity = await getBasketValidity(userId);
-       if (requestVersion !== validityRequestVersion || !page.isConnected || getCurrentUser()?.userId !== userId) return;
+       if (requestVersion !== validityRequestVersion || !isCartMounted() || getCurrentUser()?.userId !== userId) return;
        const checkedLimits = new Map(validity.products.map(({ id, newAvailableCount }) => [id, newAvailableCount]));
        if (canConfirmRestock && !isBusy() && !needsReload && checkedCartVersion === cartLoadVersion) {
          for (const [id, previousLimit] of validityStockLimits) {
@@ -290,8 +309,10 @@ export function initCart(page: Element, userId: string | undefined, onCartChange
          shakeValidityIndicator();
        }
     } catch {
-      if (requestVersion !== validityRequestVersion) return;
+      if (requestVersion !== validityRequestVersion || !isCartMounted() || getCurrentUser()?.userId !== userId) return;
       validityError = true;
+    } finally {
+      validityPending = false;
     }
     if (!validityError) updatePage(null);
   }
@@ -624,14 +645,9 @@ export function initCart(page: Element, userId: string | undefined, onCartChange
   if (userId) {
     renderCart();
     loadCart();
-    void checkValidity();
-    validityTimer = setInterval(() => {
-      if (!page.isConnected) {
-        if (validityTimer) clearInterval(validityTimer);
-        return;
-      }
-      void checkValidity();
-    }, VALIDITY_INTERVAL_MS);
+    checkMountedCart();
+    validityTimer = setInterval(checkMountedCart, VALIDITY_INTERVAL_MS);
+    document.addEventListener('visibilitychange', checkMountedCart);
   }
   page.addEventListener('click', handleProductButtonClick);
   page.addEventListener('change', (event) => {
