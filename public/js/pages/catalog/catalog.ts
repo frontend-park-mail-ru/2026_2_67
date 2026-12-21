@@ -432,7 +432,7 @@ export function renderCatalogPage(app: HTMLElement, sortBy = 'new', restoreHisto
     const quantity = cart.getProductQuantity(productId);
     const template = document.createElement('template');
     template.innerHTML = createProductCard(
-      { ...product, availableCount: cart.getDisplayAvailableCount(productId, product.availableCount) },
+      { ...product, availableCount: cart.getCheckedAvailableCount(productId) ?? product.availableCount },
       true, quantity, cart.isIncreaseDisabled(productId), getStockWarning(productId),
     );
     const newControls = template.content.querySelector('[data-cart-controls]');
@@ -493,7 +493,7 @@ export function renderCatalogPage(app: HTMLElement, sortBy = 'new', restoreHisto
     }
 
     renderProducts(grid, products.map((product) => ({
-      ...product, availableCount: cart.getDisplayAvailableCount(product.id, product.availableCount),
+      ...product, availableCount: cart.getCheckedAvailableCount(product.id) ?? product.availableCount,
     })), cart.getProductQuantity, cart.isIncreaseDisabled, getStockWarning, cart.canUseCart());
     alignSortWithCards();
 
