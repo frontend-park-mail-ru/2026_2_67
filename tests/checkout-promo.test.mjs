@@ -12,6 +12,11 @@ test('checkout validates, applies, removes and rechecks a manually entered promo
     'Element', 'Node', 'MutationObserver', 'AbortController', 'localStorage', 'sessionStorage']) {
     globalThis[key] = dom.window[key];
   }
+  dom.window.HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  dom.window.HTMLDialogElement.prototype.close = function () {
+    this.open = false;
+    this.dispatchEvent(new dom.window.Event('close'));
+  };
   globalThis.ResizeObserver = class { observe() {} disconnect() {} };
   globalThis.Handlebars = Handlebars;
 
@@ -34,9 +39,16 @@ test('checkout validates, applies, removes and rechecks a manually entered promo
     if (path.endsWith('/pickup_points')) return Response.json({
       pickupPoints: [{ id: 7, longitude: 37.6, latitude: 55.8 }, { id: 8, longitude: 37.7, latitude: 55.8 }],
     });
+    if (path.endsWith('/promocodes')) {
+      return Response.json([{ code: 'GOOD', discount: 10, category: '', expiresAt: '2027-01-01' }]);
+    }
     if (path.endsWith('/basket/promo')) {
-      cartPromoBodies.push(JSON.parse(options.body));
-      return Response.json({ priceResult: goodPromoTotal, priceWithDiscount: 1500 });
+      const body = JSON.parse(options.body);
+      cartPromoBodies.push(body);
+      if (body.promocode === 'BAD') {
+        return Response.json({ promocodeErrMessage: 'Промокод истёк' }, { status: 422 });
+      }
+      return Response.json({ priceResult: body.promocode === 'GOOD' ? goodPromoTotal : 1500, priceWithDiscount: 1500 });
     }
     if (path.endsWith('/basket/preview')) {
       const body = JSON.parse(options.body);
@@ -95,7 +107,31 @@ test('checkout validates, applies, removes and rechecks a manually entered promo
   const submitPickupHint = el('#checkout-submit-pickup-hint');
   assert.equal(submitPickupHint.hidden, false);
   assert.equal(submitPickupHint.textContent, 'Сначала выберите пункт выдачи');
-  assert.equal(input.disabled, true);
+  el('.checkout-page__promo-remove').click();
+  assert.equal(input.disabled, false);
+  assert.equal(total.textContent, formatMoney(1500));
+  await apply('BAD');
+  assert.equal(status.textContent, 'Промокод истёк');
+  assert.equal(row.hidden, true);
+  assert.equal(total.textContent, formatMoney(1500));
+  await apply('NO-MATCH');
+  assert.equal(row.hidden, true);
+  await apply(' GOOD ');
+  assert.deepEqual(cartPromoBodies.at(-1), { promocode: 'GOOD' });
+  assert.equal(row.hidden, false);
+  assert.equal(total.textContent, formatMoney(1350));
+  assert.equal(previewBodies.length, 0);
+  el('.checkout-page__promo-remove').click();
+  el('[data-promo-choose]').click();
+  await tick();
+  document.querySelector('.promo-chooser .promo-code-card button').click();
+  await tick();
+  assert.equal(input.value, 'GOOD');
+  assert.equal(row.hidden, false);
+  assert.equal(total.textContent, formatMoney(1350));
+  assert.equal(previewBodies.length, 0);
+  assert.equal(orderBodies.length, 0);
+  assert.equal(order.disabled, true);
   el('.checkout-page__pickup-button').click();
   await tick();
   const marker = el('.checkout-page__pickup-marker-button');

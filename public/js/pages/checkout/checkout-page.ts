@@ -86,7 +86,7 @@ export function renderCheckoutPage(app: HTMLElement, onEmptyCart: () => void = (
   const promoInput = requireInput(promoForm, '#checkout-promocode');
   const promoApply = requireButton(promoForm, '.checkout-page__promo-apply');
   const promoRemove = requireButton(promoForm, '.checkout-page__promo-remove');
-  const promoHint = requireElement(promoForm, '.checkout-page__promo-hint');
+  const promoChoose = requireButton(promoForm, '[data-promo-choose]');
   const promoStatus = requireElement(promoForm, '.checkout-page__promo-status');
   const promoRow = requireElement(page, '.checkout-page__promo-row');
   const promoSaving = requireElement(promoRow, '.checkout-page__promo-saving');
@@ -104,13 +104,12 @@ export function renderCheckoutPage(app: HTMLElement, onEmptyCart: () => void = (
   orderStatus.after(limitsStatus);
   promoInput.value = savedPromo(user?.userId);
   initPromoChooser(promoForm, (code) => {
-    if (appliedPromo?.code === code || checkingPromo || checkingPickup || isSubmitting) return;
+    if (appliedPromo?.code === code || promoChoose.disabled || orderCompleted) return;
     if (appliedPromo) previewTotal = appliedPromo.totalWithoutPromo;
     appliedPromo = null;
     savePromo(user?.userId);
     promoInput.value = code;
-    renderCheckout();
-    if (selectedPickupPoint) promoForm.dispatchEvent(new Event('submit', { cancelable: true }));
+    void applyPromo(code);
   }, () => new Set(cart.getItems().map((item) => item.category ?? '')));
   let selectedPickupPoint: PickupPoint | null = null;
   let orderCompleted = false;
@@ -189,8 +188,8 @@ export function renderCheckoutPage(app: HTMLElement, onEmptyCart: () => void = (
       ? '…' : previewTotal !== null ? formatMoney(previewTotal) : formattedTotal;
     promoRow.hidden = !appliedPromo;
     promoSaving.textContent = appliedPromo ? `−${formatMoney(appliedPromo.saving)}` : '';
-    promoHint.hidden = !!selectedPickupPoint || !!appliedPromo || checkingPromo;
-    promoInput.disabled = !selectedPickupPoint || checkingPromo || isSubmitting;
+    promoInput.disabled = !canApplyPromo();
+    promoChoose.disabled = promoInput.disabled;
     promoInput.readOnly = !!appliedPromo;
     promoApply.hidden = !!appliedPromo;
     promoApply.disabled = promoInput.disabled || !promoInput.value.trim();
@@ -215,27 +214,37 @@ export function renderCheckoutPage(app: HTMLElement, onEmptyCart: () => void = (
     promoStatus.classList.toggle('checkout-page__promo-status--error', error);
   }
 
+  function canApplyPromo(): boolean {
+    return !!user?.userId && !orderCompleted && !checkingPromo && !checkingPickup && !isSubmitting
+      && cart.canUseCart() && cart.hasItems() && !cart.isUpdating() && !cart.getErrorMessage();
+  }
+
+  async function checkCartPromo(code: string): Promise<AppliedPromo> {
+    if (!user?.userId) throw new Error('Пользователь не найден');
+    const response = await authorizedFetch(`/buyers/${encodeURIComponent(user.userId)}/basket/promo`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ promocode: code }),
+    });
+    const result: unknown = await response.json().catch(() => ({}));
+    const error = readPromocodeError(result);
+    if (!response.ok && error) throw new PromocodeError(error);
+    if (!response.ok) throw new Error('Не удалось проверить промокод');
+    return appliedPromoFromTotals(code, promoTotals(result));
+  }
+
   async function restoreCartPromo(code: string, version: number): Promise<void> {
-    if (!user?.userId) return;
     try {
-      const response = await authorizedFetch(`/buyers/${encodeURIComponent(user.userId)}/basket/promo`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ promocode: code }),
-      });
-      const result: unknown = await response.json().catch(() => ({}));
+      const promo = await checkCartPromo(code);
       if (version !== previewVersion || !page.isConnected) return;
-      const error = readPromocodeError(result);
-      if (!response.ok && error) throw new PromocodeError(error);
-      if (!response.ok) throw new Error('Не удалось проверить промокод');
-      appliedPromo = appliedPromoFromTotals(code, promoTotals(result));
+      appliedPromo = promo;
       previewTotal = appliedPromo.total;
       showPromoStatus();
     } catch (error) {
       if (version !== previewVersion || !page.isConnected) return;
-      if (error instanceof PromocodeError) savePromo(user.userId);
+      if (error instanceof PromocodeError) savePromo(user?.userId);
       showPromoStatus(error instanceof PromocodeError
-        ? error.message : 'Не удалось проверить промокод. Повторим после выбора пункта выдачи', true);
+        ? error.message : 'Не удалось проверить промокод. Попробуйте ещё раз', true);
     } finally {
       checkingPromo = false;
       pickupMap.inert = false;
@@ -291,21 +300,29 @@ export function renderCheckoutPage(app: HTMLElement, onEmptyCart: () => void = (
     promoInput.focus();
   });
 
-  promoForm.addEventListener('submit', async (event) => {
+  promoForm.addEventListener('submit', (event) => {
     event.preventDefault();
-    const code = promoInput.value.trim();
-    if (!selectedPickupPoint || !code || checkingPromo || isSubmitting || appliedPromo || orderCompleted) return;
+    void applyPromo(promoInput.value.trim());
+  });
 
+  async function applyPromo(code: string): Promise<void> {
+    if (!code || !canApplyPromo() || appliedPromo) return;
+    const point = selectedPickupPoint;
+    const version = previewVersion;
     checkingPromo = true;
     pickupMap.inert = true;
     showPromoStatus('Проверяем промокод…');
     renderCheckout();
     try {
-      appliedPromo = await checkPreview(selectedPickupPoint, code);
+      const promo = point ? await checkPreview(point, code) : await checkCartPromo(code);
+      if (!page.isConnected || (!point && version !== previewVersion)) return;
+      appliedPromo = promo;
+      if (promo) previewTotal = promo.total;
       promoInput.value = code;
       savePromo(user?.userId, code);
       showPromoStatus('Промокод применён');
     } catch (error) {
+      if (!page.isConnected || (!point && version !== previewVersion)) return;
       showPromoStatus(error instanceof PromocodeError || error instanceof ProductsUnavailableError
         ? error.message : 'Не удалось проверить промокод. Попробуйте ещё раз', true);
     } finally {
@@ -313,7 +330,7 @@ export function renderCheckoutPage(app: HTMLElement, onEmptyCart: () => void = (
       pickupMap.inert = false;
       if (page.isConnected) renderCheckout();
     }
-  });
+  }
 
   pickupButton.addEventListener('click', async () => {
     pickupButton.disabled = true;
@@ -338,7 +355,7 @@ export function renderCheckoutPage(app: HTMLElement, onEmptyCart: () => void = (
         pickupStatus.textContent = 'Проверяем выбранный пункт выдачи...';
         try {
           try {
-            appliedPromo = await checkPreview(point, promoInput.value.trim());
+            appliedPromo = await checkPreview(point, appliedPromo?.code);
             if (appliedPromo) {
               savePromo(user?.userId, appliedPromo.code);
               showPromoStatus('Промокод применён');

@@ -338,7 +338,6 @@
   opacity: 0.6;
 }
 
-.checkout-page__promo-hint,
 .checkout-page__promo-status {
   margin: 6px 0 0;
   color: var(--vm-muted);
