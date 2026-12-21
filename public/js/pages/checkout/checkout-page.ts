@@ -161,7 +161,7 @@ export function renderCheckoutPage(app: HTMLElement, onEmptyCart: () => void = (
       limitsStatus.textContent = `До минимальной суммы заказа не хватает ${formatMoney(amountMissing)}`;
     }
     limitsStatus.hidden = !limitsStatus.textContent;
-    submitButton.disabled = !user?.userId || !cart.canCheckout() || amountMissing > 0 || !selectedPickupPoint || checkingPromo || isSubmitting || previewErrors.size > 0;
+    submitButton.disabled = !window.navigator.onLine || getCurrentUser()?.userId !== user?.userId || !user?.userId || !cart.canCheckout() || amountMissing > 0 || !selectedPickupPoint || checkingPromo || isSubmitting || previewErrors.size > 0;
   }
 
   function showPromoStatus(message = '', error = false): void {
@@ -259,7 +259,9 @@ export function renderCheckoutPage(app: HTMLElement, onEmptyCart: () => void = (
       if (!page.isConnected) return;
 
       const map = showPickupMap(pickupMap, tileError, points, async (point) => {
+        const code = appliedPromo?.code || promoInput.value.trim();
         selectedPickupPoint = null;
+        appliedPromo = null;
         previewTotal = null;
         orderStatus.textContent = '';
         orderStatus.classList.remove('checkout-page__order-status--error');
@@ -268,7 +270,7 @@ export function renderCheckoutPage(app: HTMLElement, onEmptyCart: () => void = (
         pickupStatus.textContent = 'Проверяем выбранный пункт выдачи...';
         try {
           try {
-            appliedPromo = await checkPreview(point, appliedPromo?.code);
+            appliedPromo = await checkPreview(point, code);
           } catch (error) {
             if (!(error instanceof PromocodeError)) throw error;
             appliedPromo = null;
@@ -309,7 +311,7 @@ export function renderCheckoutPage(app: HTMLElement, onEmptyCart: () => void = (
   });
 
   submitButton.addEventListener('click', async () => {
-    if (submitButton.disabled || isSubmitting || !selectedPickupPoint) {
+    if (submitButton.disabled || !window.navigator.onLine || isSubmitting || !selectedPickupPoint) {
       return;
     }
 

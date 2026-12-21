@@ -20,6 +20,7 @@ test('checkout validates, applies, removes and rechecks a manually entered promo
   const previewBodies = [];
   let rejectOrderPromo = false;
   let goodPromoTotal = 1350;
+  let previewFailure = 0;
   globalThis.fetch = async (url, options = {}) => {
     const path = String(url);
     if (path.startsWith('file:')) return new Response(readFileSync(new URL(path), 'utf8'));
@@ -36,6 +37,7 @@ test('checkout validates, applies, removes and rechecks a manually entered promo
     if (path.endsWith('/basket/preview')) {
       const body = JSON.parse(options.body);
       previewBodies.push(body);
+      if (previewFailure) return Response.json({}, { status: previewFailure });
       if (body.promocode === 'BAD') {
         return Response.json({ promocodeErrMessage: 'Промокод истёк' }, { status: 422 });
       }
@@ -121,6 +123,13 @@ test('checkout validates, applies, removes and rechecks a manually entered promo
   assert.equal(saving.textContent, `−${formatMoney(150)}`);
   assert.equal(total.textContent, formatMoney(1350));
 
+  previewFailure = 503;
+  app.querySelectorAll('.checkout-page__pickup-marker-button')[1].click();
+  await tick();
+  assert.equal(row.hidden, true);
+  assert.equal(order.disabled, true);
+  assert.equal(input.value, 'GOOD');
+  previewFailure = 0;
   app.querySelectorAll('.checkout-page__pickup-marker-button')[1].click();
   await tick();
   assert.deepEqual(previewBodies.at(-1), { longitude: 37.7, latitude: 55.8, promocode: 'GOOD' });

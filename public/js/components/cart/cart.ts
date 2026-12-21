@@ -478,7 +478,7 @@ export function initCart(page: Element, userId: string | undefined, onCartChange
     }
   }
 
-  function openGuestCartPanel(): void {
+  function openGuestCartPanel(viewCart = false): void {
     let dialog = page.querySelector<HTMLDialogElement>('.cart-login-dialog');
     if (!dialog) {
       dialog = document.createElement('dialog');
@@ -495,13 +495,17 @@ export function initCart(page: Element, userId: string | undefined, onCartChange
         if (outside) dialog?.close();
       });
     }
+    const title = dialog.querySelector('#cart-login-title');
+    const message = dialog.querySelector('p');
+    if (title) title.textContent = viewCart ? 'Войдите, чтобы просмотреть корзину' : 'Войдите, чтобы добавить товар в корзину';
+    if (message) message.textContent = viewCart ? 'Войдите в аккаунт или зарегистрируйтесь, чтобы просмотреть корзину' : 'Войдите в аккаунт или зарегистрируйтесь, чтобы добавлять товары в корзину';
     if (!dialog.open) dialog.showModal();
   }
 
   function handleCartButtonClick(event: Event): void {
     event.stopPropagation();
     if (!userId && cartPanel.hidden) {
-      openGuestCartPanel();
+      openGuestCartPanel(true);
       return;
     }
     cartPanel.hidden = !cartPanel.hidden;

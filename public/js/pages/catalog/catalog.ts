@@ -605,6 +605,7 @@ export function renderCatalogPage(app: HTMLElement, sortBy = 'new'): void {
       loadMoreWrap.hidden = true;
       if (!hadProducts) grid.innerHTML = '<p class="catalog-page__message" role="status">Загрузка товаров…</p>';
     }
+    if (!append && hadProducts && countLabel) countLabel.textContent = 'Обновление товаров…';
     grid.setAttribute('aria-busy', 'true');
     loadMoreButton.disabled = true;
     loadMoreButton.textContent = 'Загрузка…';
