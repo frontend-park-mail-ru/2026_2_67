@@ -217,9 +217,23 @@ export function renderRecommendationsPage(app: HTMLElement): void {
     loading = true;
     more.disabled = true;
     status.textContent = 'Загрузка рекомендаций…';
+    grid.setAttribute('aria-busy', 'true');
+    if (!seen.size) {
+      const placeholder = createProductCard(mapApiProduct({ id: 0, name: 'Загрузка', sellerName: 'Загрузка',
+        pictureUrls: [], priceResult: 0, rating: 0, reviewsCount: 0 }), true);
+      grid.innerHTML = placeholder.repeat(20);
+      for (const card of grid.querySelectorAll<HTMLElement>('.product-card')) {
+        card.classList.add('recommendations__skeleton');
+        card.removeAttribute('data-product-card');
+        card.setAttribute('data-rec-skeleton', '');
+        card.setAttribute('aria-hidden', 'true');
+        card.inert = true;
+      }
+    }
     try {
       const feed = await fetchFeed('/products/recommendations', 20, cursor);
       if (!page.isConnected) return;
+      grid.querySelectorAll('[data-rec-skeleton]').forEach((card) => card.remove());
       appendCards(grid, feed.products.filter((item) => {
         if (seen.has(item.id)) return false;
         seen.add(item.id);
@@ -235,6 +249,8 @@ export function renderRecommendationsPage(app: HTMLElement): void {
       more.textContent = 'Повторить';
       observer?.disconnect();
     } finally {
+      grid.querySelectorAll('[data-rec-skeleton]').forEach((card) => card.remove());
+      grid.setAttribute('aria-busy', 'false');
       loading = false;
       more.disabled = false;
     }

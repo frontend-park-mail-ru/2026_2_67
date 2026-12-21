@@ -358,6 +358,14 @@
   white-space: nowrap;
 }
 
+.checkout-page__summary .checkout-page__promo-status { display: block; min-height: 2.9em; }
+.checkout-page__summary .checkout-page__promo-hint { min-height: 1.45em; }
+.checkout-page__summary .checkout-page__promo-hint[hidden],
+.checkout-page__summary #checkout-submit-pickup-hint[hidden] { display: block; visibility: hidden; }
+.checkout-page__summary .checkout-page__promo-row[hidden] { display: flex; visibility: hidden; }
+.checkout-page__summary :is(.checkout-page__promo-apply, .checkout-page__promo-remove) { min-width: 7em; }
+.checkout-page__pickup-status { min-height: 2.9em; }
+
 .checkout-page__total {
   padding-top: 18px;
   border-top: 1px solid var(--vm-border);

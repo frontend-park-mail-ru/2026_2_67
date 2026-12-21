@@ -196,6 +196,7 @@ export function renderCheckoutPage(app: HTMLElement, onEmptyCart: () => void = (
     promoApply.disabled = promoInput.disabled || !promoInput.value.trim();
     promoRemove.hidden = !appliedPromo;
     promoRemove.disabled = checkingPromo || checkingPickup || isSubmitting;
+    page.querySelector('.checkout-page__summary')?.setAttribute('aria-busy', String(checkingPickup));
     const amountMissing = getCheckoutMinRemaining();
     limitsStatus.textContent = '';
     if (!settings.checkoutEnabled) {
@@ -331,8 +332,7 @@ export function renderCheckoutPage(app: HTMLElement, onEmptyCart: () => void = (
         checkingPickup = true;
         const code = appliedPromo?.code || promoInput.value.trim();
         selectedPickupPoint = null;
-        appliedPromo = null;
-        previewTotal = null;
+        showPromoStatus('Пересчитываем… Показан предыдущий расчёт.');
         orderStatus.textContent = '';
         orderStatus.classList.remove('checkout-page__order-status--error');
         pickupHint.hidden = false;
@@ -347,10 +347,10 @@ export function renderCheckoutPage(app: HTMLElement, onEmptyCart: () => void = (
             }
           } catch (error) {
             if (!(error instanceof PromocodeError)) throw error;
+            await checkPreview(point);
             appliedPromo = null;
             savePromo(user?.userId);
             showPromoStatus(error.message, true);
-            await checkPreview(point);
           }
           if (!page.isConnected) return false;
           selectedPickupPoint = point;
@@ -359,6 +359,7 @@ export function renderCheckoutPage(app: HTMLElement, onEmptyCart: () => void = (
           renderCheckout();
           return true;
         } catch (error) {
+          showPromoStatus('Ошибка пересчёта. Предыдущий расчёт.', true);
           pickupStatus.textContent = error instanceof ProductsUnavailableError
             ? 'Пункт выдачи не выбран'
             : 'Не удалось проверить выбранный пункт выдачи. Попробуйте ещё раз';

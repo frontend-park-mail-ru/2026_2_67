@@ -179,6 +179,7 @@ export function renderCatalogPage(app: HTMLElement, sortBy = 'new', restoreHisto
   const grid = requireHTMLElement(page, '.catalog-page__grid');
   const refreshError = requireHTMLElement(page, '[data-catalog-refresh-error]');
   const countLabel = document.createElement('p');
+  countLabel.dataset.productCount = '';
   countLabel.setAttribute('role', 'status');
   refreshError.before(countLabel);
   const controls = page.querySelector<HTMLElement>('.catalog-page__mobile-row');
